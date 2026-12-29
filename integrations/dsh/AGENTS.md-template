@@ -1,0 +1,81 @@
+# 全局规则（本机所有会话适用）
+
+## 一、只有需要用到 NPU 的远程任务，选机必须走机器池
+
+**适用范围**：只有需要使用 NPU 的任务（训练、推理、基准/压测、NPU 编译等会占用加速卡的任务）才必须通过机器池客户端选机/派发/排队。
+不需要 NPU 的任务（纯 CPU 运算、文件读写/搬运、日志分析、git 操作、代码查看/编辑、简单 shell 查询等）**不要求**走选机服务、不占租约，可以直接连接指定或任意可达的远程机器；但仍须遵守「远程操作在容器内 / 宿主机只读」与不干扰他人 NPU 任务的规则。
+
+- 需要 NPU 的任务只通过机器池客户端选机与派发：`<repo>\scripts\observe_ascend_pool.ps1`
+  - 看当前首选机：`-Select`
+  - 派发任务：`-Wait -Run @('bash','<容器内脚本路径>')`
+  - 限定/排除：`-Only <ip>`、`-Exclude <ip>`（可重复）
+- NPU 任务不要手工 ping / 直连挑机器，也不要绕过租约直接 `ssh` 上去跑任务——那会破坏别人的观测与排他。
+- **机器是否合格由服务判定**：直接取 `-Select` 的返回值，或按快照 `eligible` 数组的顺序取用；
+  不要自己再算门槛时间（默认 180 秒）、逐台查健康/容器/占用。连续空闲门槛（默认 180 秒）、抢断容忍方案（全局三档；主机表每行「抢断方案」下拉可对单台覆盖，单机优先于全局）与拉黑在网页上改（`http://127.0.0.1:18868/`），
+  对所有会话立即生效。
+- **默认只申请 A5**：选机、派发、预约与接口默认 `arch=A5`；需要 A3 机器时显式加 `-Arch A3`（Python `--arch A3`；HTTP `/api/admit?arch=A3`、`/api/dispatch/prepare`/`/api/reservations` 的 `"arch":"A3"`）。不要用默认参数去选 A3；看板有 A5 / A3 两个 Tab。
+- **多机任务**用 `-Count N` 取机（返回同一 HCCL 连通池内、当前可调度的 N 台，按优先级）；也可用 `-Pick "ip1,ip2"` 显式指定（仍校验每台在当前候选内且同池，按给定顺序输出）。
+  不要自己拼两台各自空闲但互不相通的机器。连通池需要更新时跑 `-HcclProbe`（占每台 1 张空闲卡约 30–60 秒）。
+- **所有派发/预约必须按实际预估机时申报**：`-ExpectedMinutes` 必填，不得低报绕过低忙准入；`-Wait -Run` 会走服务端持久预约队列，机器空出来由服务自动唤醒并续接；用 `-Reserve`/`-Follow`/`-Queue` 查看与管理（详见 `SELECTION-RULES.md` 4.2）。
+- 连不上任何远程机时，**先调恢复接口**：`observe_ascend_pool.ps1 -Recover`（或 `POST /api/recover`）。
+  它只断开陈旧 PPP 会话让客户端重拨，无需提权；60 秒内重复调用会被冷却。
+  仍不通就**关掉 Wi-Fi 等 30 秒再开**（需管理员/飞行模式），最后才是 `vpn-fix\fix-vpn.cmd`（UAC）。
+- 细则见 `<repo>\SELECTION-RULES.md`。
+
+## 二、远程操作一律在容器内，不污染宿主机
+
+- 所有训练、推理、编译、依赖安装、数据处理都在容器里执行：
+  `docker exec -w /mnt/share/<user> <容器> <命令>`；容器名取自主机清单，
+  通常 `<container>`（当前清单里的机器都是它，含 `<host>`；以 `ascend_npu_hosts.json` 为准）。
+- **连上任何远程机后先确认容器，再决定怎么干**：
+  `docker inspect --type container --format '{{.State.Status}}' <容器>`
+  - `running` → `docker exec -w /mnt/share/<user> <容器> …`
+  - `created` / `exited` → `docker start <容器>`，等几秒确认 running（池服务也会在 60 秒内自愈）
+  - 不存在 → 按 `<repo>\CONTAINER-SPEC.md` 的固定 `docker run` 创建；
+    镜像只认 `<image-id>`，先在共享盘 `/mnt/share/images` 找归档 `docker load`，
+    仍找不到就停下报告，**不换用其他镜像**
+- 不要因为容器没起来就退回宿主机干活。
+- 宿主机只允许两类操作：
+  1. **只读检查**：`npu-smi info`、`docker ps/inspect/images`、`df`、`ls`、`cat` 日志；
+  2. **容器生命周期**：`docker start/stop`、`docker exec` 进容器。
+- 禁止在宿主机上：
+  - `apt`/`yum`/`pip` 安装或升级软件；
+  - 修改 `/etc`、`/usr/local`、sshd、网络、驱动等系统配置；
+  - 直接跑 Python 训练/推理、编译工程；
+  - 把业务产物写到 `/root`、`/tmp` 等容器外路径——产物统一放 `/mnt/share/<user>`。
+- 宿主机缺工具时：进容器用，或在容器里装；不要改宿主机。
+
+## 三、凭据
+
+- 口令只用于一次登录，不写入文件、命令参数、报告、日志或持久环境变量；
+  需要时按 `<repo>\SELECTION-RULES.md` 与技能「凭据失效时补公钥」的流程处理。
+
+## 四、远程环境常识
+
+- **所有远程机器共享同一个盘 `/mnt/share`**（宿主机与容器里都是这个路径，容器通过 `-v /mnt:/mnt` 挂载）。
+- **用户主目录是 `/mnt/share/<user>`**：仓库、脚本、产物、日志都放这里，换机器不需要拷贝。
+- **Git 凭据在 `/mnt/share/<user>/.git-credentials`**（权限 600，仅 root 可读；容器内以 root 运行同样可读）。
+  用法：`git config --global credential.helper "store --file=/mnt/share/<user>/.git-credentials"`，
+  之后 clone/fetch/push 直接复用；也可在单次命令里用 `-c credential.helper="store --file=..."`。
+  **不要把文件内容打印、复制到其他位置或写进命令行/报告**。
+- `/mnt/share` 是公共 NFS，别人也在用：只在自己的 `<user>` 目录下建东西，不要动其他人的目录；
+  写大文件前先看 `df -h /mnt/share`。
+
+## 五、DSH ⇄ 反重力（Antigravity）只读顾问协议
+- 简单操作（单文件小改、格式/重命名、普通脚本、常规查询）DSH 直接做：不建 PLAN.md、不请示反重力；唯一例外是同一问题连续 3 次失败。
+- 只有复杂任务才走本协议；PLAN.md 是任务级、一次冻结、跨会话复用，不要每个会话让反重力重生成。细则统一加载用户级技能 `antigravity-consult`。
+- 硬触发（任一）：有指标/正式验收的复杂任务开工前无已冻结合同；复杂任务核心里程碑完成（即使测试全绿）；同一问题连续 3 次失败；要改验收命令/指标口径/核心不变量/断言阈值；方向或归因重大分歧。
+- 验收合同只读：`PLAN.md` 的验收命令、指标口径、核心不变量未经反重力明确批准不得改；禁止擅自放宽断言/改评测口径；改标准先请示并用 `contract-lock.ps1 -Approve` 重锁。
+- 里程碑冷审：复杂任务的核心里程碑完成后送 `git diff --stat`（或改动清单）+ 关键改动 + 实测数据；摘要 <10 行，证据带绝对路径+行号；允许合并相邻里程碑，无性能基准的普通多文件改码可仅交付前 1 次（合同确认与冷审合并，可先锁 unverified-draft）。
+- 防递归：Prompt 首行固定为 `你是只读顾问模式，仅针对本问题给出决策，严禁反向调用 dsh-bridge / dsh_start`；仅允许 `read/read_file/grep/glob/read_image`（MCP 工具按短名归一化）；禁止 `write/edit/apply_patch/pwsh/subagent/workflow` 与 dsh-bridge 调用；只允许 DSH→反重力一层。
+- 远程 `/mnt/share` 任务先把 PLAN/diff/log/metrics/源码快照同步到本机再请示，证据同时写本机绝对路径与远程源路径；合同锁、证据目录、DECISIONS.md、遥测/自检、旧会话生效等全部看 `antigravity-consult`。
+
+## 六、需求口径不得擅自缩水/篡改（2026-12-17 教训）
+
+- 用户给的目标、口径、维度是契约：不得为了省事（复用现成实现、避免新内核/新图）而私自改读、缩小或换维度。
+  典型错误：BS1→BS4 扩批必须沿同一维度放大——BS1 = 每 DP rank 1 请求 × 8 rank = 8 origins；BS4 = 每 DP rank 4 请求 × 8 rank = 32 origins（每 rank 32 行窗口）。
+  我曾把“32 行”从每 rank 偷换成全局，做成“4 个全局请求 + 4 个 idle companion”并仍叫 BS4，被用户严厉指正。绝不再犯。
+- 现成实现支持不了目标规模时：明说差距（如 P9-B 窗口图固定 8 行/rank、max-num-seqs=1），给出真正达标的实现路径与代价，请用户决策；
+  不得降低目标规模、不得改叫法、不得把“已完成/达标”写在未按该口径实测的配置上。
+- 发现口径有歧义：先向用户确认再动手；不得自行“修正口径”。
+- 结论必须对应实测配置：报结论前核对 flags/时钟/请求数等证据，确认配置与口径一致；发现此前结论有误要立即主动撤回并更正记录（含已推送文档/分支）。

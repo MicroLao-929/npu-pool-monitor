@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "machines": [
+    {
+      "host": "192.0.2.10",
+      "arch": "A5",
+      "ssh": {"user": "<ssh-user>", "port": 22, "jump": null, "identity_file": null, "auth": "key", "password_ref": null},
+      "container": "<container-name>",
+      "container_image": null,
+      "enabled": true,
+      "preferred": true,
+      "last_resort": false,
+      "notes": ""
+    }
+  ]
+}

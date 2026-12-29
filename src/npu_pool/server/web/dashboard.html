@@ -1,0 +1,895 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>昇腾 NPU 机器池</title>
+<style>
+:root{--ink:#142e35;--quiet:#51676b;--rule:#d2dfdc;--paper:#fff;--free:#147763;--busy:#aa4827;--navy:#12353b;--base:#f2f5f2;color-scheme:light}
+*{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--ink);font:15px/1.52 "Instrument Sans","Segoe UI","Microsoft YaHei",sans-serif}button,a{font:inherit}button,summary{cursor:pointer}button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #d77924;outline-offset:3px}a{color:#16735d}.frame{max-width:1290px;padding:0 clamp(14px,3.6vw,48px);margin:auto}header{background:var(--navy);color:#f4f9f7;border-bottom:4px solid #68bea4}header .frame{display:flex;justify-content:space-between;align-items:center;gap:18px;padding-top:24px;padding-bottom:23px}h1{font-size:clamp(29px,3.4vw,42px);line-height:1.14;letter-spacing:-.035em;margin:0 0 6px}header p{margin:2px 0;color:#d1e4df;font-size:14px}.stamp{font-variant-numeric:tabular-nums}.stamp.stale{color:#ffd294}.actions{display:flex;align-items:center;gap:14px}.actions a{color:#d0f1e7;white-space:nowrap;font-size:14px}.refresh{border:1px solid #83a8a5;background:transparent;color:#fff;padding:7px 13px;border-radius:5px;white-space:nowrap}.refresh:hover{background:#285056}.refresh:disabled{opacity:.65}.body{padding-top:21px;padding-bottom:24px}.warn{border-left:4px solid #c07e30;background:#fff1da;color:#754310;padding:10px 14px;margin:0 0 14px;border-radius:3px;font-size:14px}.warn[hidden],a[hidden]{display:none}.metrics{display:grid;grid-template-columns:1.2fr 1fr 1fr;border:1px solid var(--rule);background:var(--paper);border-radius:7px;overflow:hidden}.metric{padding:15px 21px}.metric+.metric{border-left:1px solid var(--rule)}.metric span{display:block;font-size:13px;color:var(--quiet)}.metric b{display:block;margin-top:3px;font:600 clamp(19px,2.25vw,31px)/1.35 "IBM Plex Mono",Consolas,"Microsoft YaHei",monospace;font-variant-numeric:tabular-nums}.primary{background:#e1f1e9}.primary b{color:#095c49}.primary.historical{background:#f4eee3}.primary.historical b{color:#7d4e20}section{background:var(--paper);border:1px solid var(--rule);border-radius:7px;margin-top:16px;padding:16px 20px}h2{margin:0;font-size:21px;letter-spacing:-.025em}.barhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px}.hint,footer{font-size:13px;color:var(--quiet)}p{margin:4px 0}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums;margin-top:9px}th,td{text-align:left;border-bottom:1px solid var(--rule);padding:7px 8px 7px 0}th{font-weight:600;font-size:12px;color:var(--quiet)}tbody tr:last-child td{border-bottom:0}.ip{font:600 14px/1.4 "IBM Plex Mono",Consolas,monospace;background:none;border:0;padding:3px 0;color:var(--ink)}.ip:hover{text-decoration:underline}.rank{font:600 15px Consolas,monospace;color:#126859}.status{display:inline-block;font-size:12px;font-weight:600;padding:2px 7px;border-radius:4px}.good{color:#09674f;background:#e1f2e8}.used{color:#983c22;background:#fff0e6}.held{color:#32587b;background:#e4eef7}.self{color:#12547a;background:#ddeefa}.bad{color:#844816;background:#ffebca}.unknown{color:#526168;background:#e9eeef}.chips{display:flex;gap:3px}.chip{display:inline-grid;place-items:center;min-width:23px;height:24px;line-height:1;border:1px solid transparent;border-radius:4px;font:600 12px Consolas,monospace}.chip:hover,.chip[aria-pressed=true]{border-color:#376859}.num{font-family:"IBM Plex Mono",Consolas,monospace}.num.recent{color:#095c49;font-weight:700}.selected td{background:#f3f8f5}.detail{margin-top:9px;background:#f5f8f7;border:1px solid #dee7e3;padding:8px 12px;border-radius:5px}.detail summary{cursor:pointer;font-size:13px;font-weight:600}.detail table{font-size:13px;margin-top:5px}.detail th,.detail td{padding:4px 15px 4px 0}.detail .selected td{background:#dcefe8}.history{margin-top:12px;min-width:710px}.hrow,.axis{display:grid;grid-template-columns:122px 1fr;align-items:center;gap:8px;margin:4px 0}.hrow strong{font:13px Consolas,monospace}.strip{display:grid;grid-template-columns:repeat(144,minmax(0,1fr));gap:1px;height:17px}.slot{position:relative;display:block;padding:0;border:0;background:#e3e9e8;min-width:0;min-height:0}.slot.free{background:#8cc8b4}.slot.part{background:#dfd096}.slot.many{background:#d39152}.slot.full{background:#a94c36}.slot.self{background:#6c9fd8}.slot.failed{background:repeating-linear-gradient(135deg,#8c9fa5 0 2px,#d7e1e2 2px 4px)}.slot.mixed::after{content:"";position:absolute;bottom:0;left:0;right:0;height:3px;background:#4c6672}.strip .slot:hover,.strip .slot.picked{outline:2px solid #193f4c;outline-offset:0;z-index:1}.strip .slot:focus-visible{outline:3px solid #174958;outline-offset:1px;z-index:2}.axis .ticks{display:flex;justify-content:space-between;color:var(--quiet);font-size:11px}.leg{display:flex;flex-wrap:wrap;align-items:center;gap:5px 14px;font-size:12px;color:var(--quiet);margin-top:10px}.leg span{display:inline-flex;align-items:center;gap:5px}.leg i{width:12px;height:12px;border-radius:2px}.tip{min-height:24px;margin-top:9px;color:#344d51;overflow-wrap:anywhere}.foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px}.screen-reader{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}.model{white-space:nowrap}
+@media(max-width:800px){.metric{padding:12px 10px}.barhead{display:block}section{padding:14px 12px}.actions{align-items:flex-end;gap:7px;flex-direction:column}.chips{gap:2px}.chip{min-width:20px}.detail{padding:7px 8px}.hint{font-size:12px}.foot{gap:4px}}
+@media(max-width:530px){header .frame{align-items:flex-start;padding-top:18px;padding-bottom:17px;gap:5px}.actions{font-size:13px}.actions a{font-size:12px}.refresh{padding:5px 8px}.metrics{grid-template-columns:1fr 1fr}.primary{grid-column:1/-1}.metric:nth-child(2){border-left:0}.metric:nth-child(n+2){border-top:1px solid var(--rule)}.body{padding-top:13px}.metric b{font-size:22px}.detail table{min-width:590px}.stamp{font-size:12px}.foot{display:block}.foot span{display:block}}
+.narrow{display:none}@media(max-width:800px){.narrow{display:inline}.hrow strong,.axis>span{position:sticky;left:0;background:#fff;z-index:3;box-shadow:5px 0 0 #fff}.axis>span{align-self:stretch}.scroll th:nth-child(2),#nodes td:nth-child(2){position:sticky;left:0;background:#fff;z-index:1}#nodes .selected td:nth-child(2){background:#f3f8f5}.detail .scroll th:nth-child(2){position:static}}
+.warn.fault{border-left-color:#b03a2e;background:#ffe6e2;color:#7a1f16}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;padding:9px 14px;border:1px solid var(--rule);border-radius:7px;background:var(--paper);font-size:14px}
+.controls input{width:96px;padding:4px 7px;border:1px solid var(--rule);border-radius:4px;font:inherit}
+.controls button,.blk{border:1px solid #9db7b2;background:#eef6f2;color:#0d5c47;border-radius:4px;padding:4px 10px;font-size:13px;cursor:pointer}
+.controls button:hover:enabled,.blk:hover:enabled{background:#dcefe6}
+.controls button:disabled,.blk:disabled{opacity:.5;cursor:default}
+.blk{margin-left:8px;padding:2px 7px;font-size:12px}
+.blk.on{border-color:#c07e30;background:#fff1da;color:#7a4a10}
+.busyness.low{color:#09674f;font-weight:700}.busyness.mid{color:#7a5a10;font-weight:700}.busyness.high{color:#a33d2a;font-weight:700}
+.controls button[aria-pressed="true"]{border-color:#376859;background:#dcefe6}
+.pooltag{display:inline-block;padding:1px 7px;border-radius:10px;font:12px Consolas,monospace;border:1px solid var(--rule);white-space:nowrap;background:var(--paper)}
+tbody tr.pooled td{background:var(--pool-bg)}
+tbody tr.pooled.selected td{background:#e4f0ea}
+.pool-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0 2px;font-size:12px;color:var(--quiet)}
+.pool-legend>span{display:inline-flex;align-items:center;gap:5px}
+.pool-legend i{width:12px;height:12px;border-radius:3px;border:1px solid var(--rule);display:inline-block}
+.preset-select{font:12px Consolas,"Microsoft YaHei",monospace;padding:2px 4px;border:1px solid var(--rule);border-radius:4px;background:var(--paper);color:var(--ink);max-width:140px}
+.preset-select:disabled{opacity:.55}
+.arch-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
+.arch-tabs button{border:1px solid var(--rule);background:var(--paper);color:var(--quiet);border-radius:6px;padding:6px 14px;font-size:14px;font-weight:600}
+.arch-tabs button:hover{background:#eef6f2}
+.arch-tabs button[aria-selected="true"]{border-color:#376859;background:#dcefe6;color:#0d5c47}
+</style>
+</head>
+<body>
+<header><div class="frame"><div><h1>昇腾 NPU 机器池</h1><p><span id="poolSize">每台八卡</span> · <span class="model" id="model"></span></p><p id="stamp" class="stamp">正在读取最近的观测…</p></div><div class="actions"><button type="button" id="refresh" class="refresh">立即刷新</button><a id="liveLink" href="http://127.0.0.1:18868/" hidden>打开实时看板 ↗</a></div></div></header>
+<main class="frame body">
+<p class="warn" id="warning" role="status" hidden></p>
+<p class="warn" id="resWarning" role="status" hidden></p>
+<div class="metrics"><div class="metric primary" id="primary"><span>当前首选节点</span><b id="next">—</b></div><div class="metric"><span>当前可调度机器</span><b id="count">—</b></div><div class="metric"><span id="cardsTitle">最近采样占用的 NPU</span><b id="cards">—</b></div></div>
+<div class="controls">
+  <label for="idleInput">连续空闲门槛</label>
+  <input id="idleInput" type="number" min="0" max="86400" step="30" aria-label="连续空闲门槛（秒）">
+  <span class="hint">秒</span>
+  <button type="button" id="idleSave">保存</button>
+  <span>抢断容忍方案</span>
+  <button type="button" data-preset="conservative" aria-pressed="false">保守</button>
+  <button type="button" data-preset="moderate" aria-pressed="true">一般</button>
+  <button type="button" data-preset="aggressive" aria-pressed="false">激进</button>
+  <button type="button" id="presetSave">应用</button>
+  <span id="presetHint" class="hint" role="status">当前：一般</span>
+  <span id="cfgMsg" class="hint" role="status"></span>
+  <span class="hint">拉黑的主机不再被选中，观测照常。</span>
+</div>
+<section><div class="barhead"><h2>机器优先级</h2><p class="hint">点击主机或卡号可查看进程和 HBM<span class="narrow">，横向滑动查看全部列</span></p></div>
+<div class="arch-tabs" role="tablist" aria-label="NPU 代际"><button type="button" role="tab" data-arch="A5" aria-selected="true">A5 · Ascend950DT</button><button type="button" role="tab" data-arch="A3" aria-selected="false">A3 · Ascend910</button></div>
+<div class="pool-legend" id="poolLegend" aria-label="机器池（HCCL 连通组）分组图例"></div>
+<div class="scroll"><table aria-label="机器调度优先级、机器池、抢断方案、忙碌度、最近 2 小时和 24 小时使用率"><thead><tr><th>优先级</th><th>主机</th><th>机器池</th><th>抢断方案</th><th>调度状态</th><th>连续无外部占用</th><th>忙碌度</th><th>NPU 0–7</th><th id="riskHeading" hidden>冲突估计</th><th>2h 忙频率</th><th>24h 忙频率</th><th>24h 平均占卡 / 8</th><th>24h 忙 / 有效 / 已采样</th></tr></thead><tbody id="nodes"></tbody></table></div>
+<details class="detail" id="detail"><summary id="detailTitle">逐卡明细</summary><div class="scroll"><table><thead><tr><th>NPU</th><th>型号 / 健康</th><th>HBM（GiB）</th><th>进程（宿主机 PID / 名称 / 进程显存）</th></tr></thead><tbody id="dr"></tbody></table></div><p id="derr" class="hint"></p></details></section>
+<section><div class="barhead"><h2>近 24 小时占用</h2><p class="hint" id="coverage"></p></div><div class="scroll"><div class="history" id="hist"></div></div>
+<div class="leg"><span><i class="slot"></i>未观测</span><span><i class="slot failed"></i>查询失败</span><span><i class="slot self"></i>本机服务占用</span><span><i class="slot free"></i>空闲</span><span><i class="slot part"></i>0 &lt; 均占 ≤3 卡</span><span><i class="slot many"></i>3 &lt; 均占 &lt;8 卡</span><span><i class="slot full"></i>均占 8 卡</span><span><i class="slot part mixed"></i>含查询失败</span></div><p class="hint tip" id="htip">悬停或点选时段可查看样本、忙比例和平均占卡数。键盘方向键可切换时段或主机。</p></section>
+<section><div class="barhead"><h2>本机程序被打断统计</h2><p class="hint" id="intrCoverage">仅统计本机派发、运行中被外部抢占或观测失联的任务</p></div>
+<div class="controls">
+  <span>时间窗</span>
+  <button type="button" id="intr24" aria-pressed="false">24h</button>
+  <button type="button" id="intr7" aria-pressed="true">7d</button>
+  <button type="button" id="intr30" aria-pressed="false">30d</button>
+  <label for="intrProject">项目</label>
+  <select id="intrProject"><option value="">全部项目</option></select>
+  <label><input type="checkbox" id="intrAbort"> 含观测中止</label>
+</div>
+<div class="scroll"><table aria-label="本机程序在各主机被打断次数"><thead><tr><th>主机</th><th>被打断次数</th><th>累计损失机时</th><th>按项目分布</th><th>最近一次</th></tr></thead><tbody id="intrRows"></tbody></table></div>
+<p class="hint" id="intrEmpty" hidden>近 7 天暂无本机程序被外部打断记录</p>
+<details class="detail" id="intrDetail"><summary id="intrSummary">最近打断明细</summary><div class="scroll"><table><thead><tr><th>时间</th><th>主机</th><th>项目 / 程序</th><th>类型</th><th>已运行</th><th>派发时忙碌度</th><th>外部 PID / 原因</th></tr></thead><tbody id="intrRecent"></tbody></table></div></details></section>
+<section><div class="barhead"><h2>预约排队与执行</h2><p class="hint" id="resCoverage"></p></div>
+<div class="leg" id="resCounts"></div>
+<div class="scroll"><table aria-label="预约队列"><thead><tr><th>ID</th><th>状态</th><th>项目 / 任务</th><th>申报 → 有效 (硬上限)</th><th>等待 / 运行</th><th>主机或等待原因</th><th>尝试</th></tr></thead><tbody id="resRows"></tbody></table></div>
+<p class="hint" id="resEmpty" hidden>当前没有排队或运行中的预约</p>
+<details class="detail" id="resDetail"><summary id="resSummary">最近完成的预约</summary><div class="scroll"><table><thead><tr><th>ID</th><th>状态</th><th>项目 / 任务</th><th>申报 → 有效 (硬上限)</th><th>耗时</th><th>退出码</th><th>结束时间</th></tr></thead><tbody id="resRecent"></tbody></table></div></details></section>
+<section><div class="barhead"><h2>机时申报审计与合规</h2><p class="hint" id="auditCoverage"></p></div>
+<div class="controls"><span>时间窗</span>
+  <button type="button" id="audit24" aria-pressed="false">24h</button>
+  <button type="button" id="audit7" aria-pressed="true">7d</button>
+  <button type="button" id="audit30" aria-pressed="false">30d</button>
+</div>
+<div class="scroll"><table aria-label="机时申报审计"><thead><tr><th>项目</th><th>运行数</th><th>严重低报</th><th>轻超</th><th>硬上限强杀</th><th>实际/申报 平均比</th></tr></thead><tbody id="auditRows"></tbody></table></div>
+<p class="hint" id="auditEmpty" hidden>所选时间窗暂无运行审计记录</p></section>
+
+<footer class="foot"><span id="cadence">北京时间 · 本机后台每 10 秒采样</span><span>数据源 · 宿主机 npu-smi info</span></footer>
+</main>
+<script type="application/json" id="payload">/*POOL_DATA*/</script>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+let hosts = [];
+const compareHosts = new Intl.Collator('en', {numeric:true}).compare;
+const fileMode = location.protocol === 'file:';
+const fmt = new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+const shortFmt = new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const stamp = seconds => fmt.format(seconds * 1000);
+const when = slot => shortFmt.format(slot * 600000);
+const gib = value => Number.isFinite(value) ? (value / 1024).toFixed(2) : '—';
+const percent = value => Number.isFinite(value) ? (100 * value).toFixed(1) + '%' : '—';
+const safeCount = n => Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0;
+const samplesPerCell = 60;
+const healthy = c => c && ['ok','healthy','normal'].includes(String(c.health).toLowerCase());
+const emptyRow = {known:false,container:'未知',reason:'本次缺少这台主机的采样',cards:{},occupied:[],usage:{}};
+const asArray = value => Array.isArray(value) ? value : [];
+const fresh = report => !!report && Date.now()/1000 - report.time <= 30;
+let report = null;
+let currentArch = 'A5';
+const archModels = {A5:'Ascend950DT',A3:'Ascend910'};
+let lastFresh = null;
+let apiFault = false;
+let fetchPending = false;
+let historyFirst = 0;
+let historyPositioned = false;
+let selectedTip = '';
+let intrWindow = '7d';
+let auditWindow = '7d';
+let displayRows = new Map();
+let focusTargets = new Map();
+let cellTargets = new Map();
+const pendingBlacklist = new Map();
+const storageKey = 'ascend-pool-dashboard-v3:' + location.pathname;
+const ui = {host:null,card:null,detailOpen:false,heatHost:null,heatSlot:null,historyRight:null};
+
+function readUI(){
+    try{
+        const saved = JSON.parse(sessionStorage.getItem(storageKey) || '{}');
+        if(typeof saved.host === 'string') ui.host = saved.host;
+        if(Number.isInteger(saved.card) && saved.card >= 0 && saved.card < 8) ui.card = saved.card;
+        ui.detailOpen = saved.detailOpen === true;
+            if(Number.isFinite(saved.historyRight)) ui.historyRight=Math.max(0,saved.historyRight);
+        if(typeof saved.heatHost === 'string' && Number.isInteger(saved.heatSlot)){
+            ui.heatHost = saved.heatHost; ui.heatSlot = saved.heatSlot;
+        }
+    }catch{}
+}
+function saveUI(){try{sessionStorage.setItem(storageKey, JSON.stringify(ui));}catch{}}
+function node(tag, text, cls){
+    const n = document.createElement(tag);
+    if(text !== null && text !== undefined) n.textContent = text;
+    if(cls) n.className = cls;
+    return n;
+}
+function focusKey(n,key){ n.dataset.focusKey = key; focusTargets.set(key,n); }
+function rowOf(host){return report?.rows?.[host] || emptyRow;}
+function archOfHost(host){
+    const row=rowOf(host);
+    if(row && row.arch) return String(row.arch).toUpperCase();
+    const models=[...new Set(Object.values(row?.cards||{}).map(c=>c && c.model).filter(Boolean))];
+    if(models.length===1){
+        if(models[0].startsWith('Ascend950')) return 'A5';
+        if(models[0].startsWith('Ascend910')) return 'A3';
+    }
+    return row?.arch_declared ? String(row.arch_declared).toUpperCase() : 'A5';
+}
+function archModelOf(host){
+    const row=rowOf(host);
+    return row?.arch_model || archModels[archOfHost(host)] || report?.model || 'Ascend950DT';
+}
+function renderArchTabs(){
+    const counts={A5:0,A3:0};
+    for(const h of hosts){const a=archOfHost(h); if(a in counts) counts[a]++;}
+    for(const name of ['A5','A3']){
+        const btn=document.querySelector('button[data-arch="'+name+'"]');
+        if(!btn) continue;
+        btn.textContent=name+' · '+(archModels[name] || '')+'（'+counts[name]+' 台）';
+        btn.setAttribute('aria-selected', String(name===currentArch));
+    }
+}
+function occupied(row){return Array.isArray(row.occupied) ? row.occupied : [];}
+function ownerLabel(row){
+    const p = row && row.owner && row.owner.project;
+    return p && p !== 'unknown' ? ('本机项目 '+p+' 占用') : '本服务占用';
+}
+function cardCount(row){return Object.keys(row.cards || {}).filter(k => /^[0-7]$/.test(k)).length;}
+function scheduleList(){
+    return asArray(report?.eligible).filter(h => {
+        const row = rowOf(h), cards = row.cards || {};
+        const pending = pendingBlacklist.get(h);
+        const blocked = pending ? pending.blocked : row.blacklisted;
+        return hosts.includes(h) && row.known && row.eligible && !row.reserved && !blocked && row.container === 'running'
+            && occupied(row).length === 0 && Array.from({length:8},(_,i) => cards[i]).every(c => healthy(c) && asArray(c.processes).length === 0);
+    });
+}
+function status(row, stale){
+    if(row.blacklisted) return ['已拉黑','bad'];
+    if(!row.known){
+        const count=cardCount(row);
+        return [count ? (count<8 ? '读到 '+count+'/8 卡位' : '进程读数不完整') : row===emptyRow ? '缺测' : '查询失败','unknown'];
+    }
+    const cs = row.cards || {};
+    const alarms = Object.entries(cs).filter(([,c]) => !healthy(c)).map(([key])=>key);
+    if(alarms.length) return ['NPU '+alarms.join(',')+' 告警','bad'];
+    if(occupied(row).length){
+        if(row.reserved){
+            const holder = ownerLabel(row);
+            return [Array.isArray(row.external_occupied) && !row.external_occupied.length ? holder : holder+'（含外部冲突）',
+                Array.isArray(row.external_occupied) && !row.external_occupied.length ? 'self' : 'bad'];
+        }
+        return ['占用','used'];
+    }
+    if(row.reserved) return [ownerLabel(row),'self'];
+    if(row.container !== 'running') return ['容器未就绪','unknown'];
+    if(Object.keys(cs).length !== 8) return ['卡数不完整','unknown'];
+    const rowModel = row.arch_model || Object.values(cs).map(c => c && c.model).find(Boolean) || report?.model;
+    if(Number.isFinite(row.external_idle_s) && row.external_idle_s <= report?.min_external_idle_s &&
+        Object.values(cs).every(card => card.model === rowModel)) return ['空闲观察中','held'];
+    if(!row.eligible) return ['不满足调度条件','bad'];
+    return [stale ? '上次空闲' : '可调度',stale ? 'unknown' : 'good'];
+}
+function renderFreshness(){
+    const isFresh = fresh(report);
+    const stale = !isFresh;
+    const age = report ? Math.max(0, Math.floor(Date.now()/1000-report.time)) : null;
+    byId('primary').classList.toggle('historical',stale);
+    byId('stamp').classList.toggle('stale',stale);
+    if(report){
+        byId('stamp').textContent = (report.mode || '采样')+' · '+stamp(report.time)+' · '+age+' 秒前'+(report.history_ok === false ? ' · 历史数据暂不可达' : '');
+        const containers = [...new Set(Object.values(report.containers || {}).filter(Boolean))];
+        const archNames = Object.keys(archModels).map(k => k+' '+archModels[k]).join(' / ');
+        byId('model').textContent = [archNames,...(containers.length ? containers : [report.container || ''])].filter(Boolean).join(' · ');
+    }else{
+        byId('stamp').textContent = '暂无可读取的观测';
+    }
+    const warning = byId('warning');
+    let message = '', fault = false;
+    if(!report) message = '暂无观测数据，当前暂停推荐。';
+    else if(apiFault) message = '本机服务暂时未响应，正在显示最近一次采样。';
+    else if(report.local_error){
+        fault = true;
+        message = '本机采集代码异常：'+report.local_error+' —— 这是本机脚本的问题，不是服务器故障。已暂停推荐，修复脚本并重启服务后自动恢复。';
+    }
+    else if(stale) message = '历史快照 · 最近观测已超过 30 秒，当前暂停推荐。表内状态与占卡数取自上次采样。';
+    if(warning.textContent !== message) warning.textContent = message;
+    warning.hidden = !message;
+    warning.classList.toggle('fault', fault);
+    const tabHosts = hosts.filter(h => archOfHost(h) === currentArch);
+    const list = isFresh ? scheduleList().filter(h => archOfHost(h) === currentArch) : [];
+    byId('next').textContent = stale ? '暂停推荐' : list[0] || '等待八卡';
+    byId('count').textContent = !report ? '—' : stale ? '— / '+tabHosts.length : list.length+' / '+tabHosts.length;
+    byId('cardsTitle').textContent = stale ? '上次占用 / 完整核验的 NPU' : '占用 / 完整核验的 NPU';
+    const known = tabHosts.map(rowOf).filter(r => r.known);
+    byId('cards').textContent = known.length ? known.reduce((sum,r)=>sum+occupied(r).length,0)+' / '+(known.length*8) : '—';
+    renderArchTabs();
+    if(lastFresh !== isFresh && report){lastFresh=isFresh; renderRows();}
+}
+function showDetail(host, card, open){
+    if(!hosts.includes(host)) return;
+    ui.host = host;
+    ui.card = Number.isInteger(card) ? card : null;
+    if(open) ui.detailOpen = true;
+    const row = rowOf(host), all = document.createDocumentFragment();
+    byId('detail').open = ui.detailOpen;
+    byId('detailTitle').textContent = '逐卡明细 · '+host+(ui.card === null ? '' : ' · NPU '+ui.card)+' · '+(row.node || '未知主机')+' · '+(row.container_name || report.container || '')+' '+(row.container || '未知')+(row.known ? '' : ' · 读到 '+cardCount(row)+'/8 卡位');
+    for(let i=0;i<8;i++){
+        const c=row.cards?.[i], tr=node('tr',null,i===ui.card?'selected':'');
+        const procs=asArray(c?.processes);
+        const pt=c ? procs.length ? procs.map(p => [p.pid,p.name,gib(p.memory_mb)+' GiB'].join(' / ')).join('，') : row.known ? '空闲' : '进程状态未确认' : '缺少读数';
+        tr.append(node('td',i,'num'),node('td',c ? (c.model || '—')+' / '+(c.health || '—') : '—'),
+            node('td',c ? gib(c.hbm_mb)+' / '+gib(c.capacity_mb) : '—','num'),node('td',pt));
+        all.append(tr);
+    }
+    byId('dr').replaceChildren(all);
+    byId('derr').textContent = [row.reason,Number.isFinite(row.time) ? '采样时的宿主机时钟 '+stamp(row.time) : null].filter(Boolean).join(' · ');
+    for(const [h,entry] of displayRows){
+        entry.tr.classList.toggle('selected',h===host && ui.detailOpen);
+        entry.ip.setAttribute('aria-expanded',String(h===host && ui.detailOpen));
+        entry.chips.forEach((button,index)=>button.setAttribute('aria-pressed',String(h===host && ui.detailOpen && index===ui.card)));
+    }
+    saveUI();
+}
+const POOL_TINTS=['#eef6f2','#fdf3e8','#e9f1fa','#f5eefb','#fbeeee','#f0f3e3','#e8f5f6','#f7f1e4','#eef0f8','#f4f7e9'];
+// Used only when the running service starts before cluster support is loaded.
+// After the next service restart, report.clusters (from clusters.json) wins.
+const FALLBACK_CLUSTERS=[];
+function clusterInfo(){
+    const raw=Array.isArray(report?.clusters) ? report.clusters : FALLBACK_CLUSTERS;
+    const entries=raw.filter(c=>c && c.id && Array.isArray(c.members) && c.members.length)
+        .slice().sort((a,b)=>String(a.id).localeCompare(String(b.id)))
+        .map((c,i)=>({id:String(c.id),members:c.members.slice(),size:c.members.length,color:POOL_TINTS[i%POOL_TINTS.length]}));
+    const byHost=new Map();
+    for(const c of entries) for(const h of c.members) byHost.set(h,c);
+    return {entries,byHost};
+}
+function renderPoolLegend(entries){
+    const box=byId('poolLegend');if(!box)return;
+    const frag=document.createDocumentFragment();
+    for(const c of entries){
+        const span=node('span'), swatch=node('i');
+        swatch.style.background=c.color;
+        span.append(swatch,node('span','池 '+c.id+' · '+c.size+' 台'));
+        span.title='机器池 '+c.id+'（'+c.size+' 台）：'+c.members.join('、');
+        frag.append(span);
+    }
+    box.replaceChildren(frag);
+}
+function renderRows(){
+    reconcileBlacklistPending();
+    renderArchTabs();
+    const list=scheduleList().filter(h=>archOfHost(h)===currentArch), live=fresh(report), existing=Object.keys(report.rows||{}).filter(h=>hosts.includes(h)&&archOfHost(h)===currentArch);
+    const order=[...new Set([...list,...existing])], body=document.createDocumentFragment();
+    const pools=clusterInfo();
+    renderPoolLegend(pools.entries);
+    const forecast=report.conflict_forecast, riskHeading=byId('riskHeading');
+    riskHeading.hidden=!forecast;
+    if(forecast){
+        riskHeading.textContent='未来 '+forecast.expected_minutes+' 分钟冲突估计';
+    }
+    displayRows.clear();
+    for(const host of order){
+        const row=rowOf(host), u=row.usage || {}, u2=row.usage_2h || u, tr=node('tr'), rank=list.indexOf(host);
+        const blacklistPending=pendingBlacklist.get(host);
+        const shownBlocked=blacklistPending ? blacklistPending.blocked : Boolean(row.blacklisted);
+        const shownRow=(blacklistPending && Boolean(row.blacklisted)!==shownBlocked)
+            ? Object.assign({},row,{blacklisted:shownBlocked}) : row;
+        const address=node('button',host,'ip');address.type='button';address.setAttribute('aria-controls','detail');
+        address.onclick=()=>showDetail(host,null,true);focusKey(address,'ip-'+host);
+        const addr=node('td');addr.append(address);
+        const blk=node('button',shownBlocked?'解禁':'拉黑','blk'+(shownBlocked?' on':''));
+        blk.type='button';
+        blk.title=shownBlocked?('解除 '+host+' 的拉黑'):('拉黑 '+host+'，不再参与选机');
+        blk.disabled=fileMode;
+        blk.setAttribute('aria-busy', blacklistPending?'true':'false');
+        blk.onclick=(event)=>{event.stopPropagation();setBlacklist(host,!shownBlocked);};
+        addr.append(blk);
+        const pool=pools.byHost.get(host), poolCell=node('td');
+        if(pool){
+            const tag=node('span','池 '+pool.id,'pooltag');
+            tag.title='机器池 '+pool.id+'（'+pool.size+' 台）：'+pool.members.join('、');
+            poolCell.append(tag);
+            tr.classList.add('pooled');
+            tr.style.setProperty('--pool-bg',pool.color);
+            tr.dataset.pool=pool.id;
+        } else {
+            poolCell.append(node('span','—','hint'));
+        }
+        const presetCell=node('td'), presetSelect=node('select',null,'preset-select');
+        const globalPreset=report?.preset || 'moderate';
+        const inheritOption=node('option','跟随全局（'+(presetLabels[globalPreset] || globalPreset)+'）');
+        inheritOption.value='';
+        presetSelect.append(inheritOption);
+        for(const name of ['conservative','moderate','aggressive']){
+            const option=node('option',presetLabels[name] || name);
+            option.value=name;
+            presetSelect.append(option);
+        }
+        presetSelect.value=row.preset_override || '';
+        presetSelect.disabled=fileMode;
+        presetSelect.setAttribute('aria-label',host+' 抢断容忍方案');
+        presetSelect.title=hostPresetTitle(host,row);
+        presetSelect.onclick=(event)=>event.stopPropagation();
+        presetSelect.onchange=()=>setHostPreset(host,presetSelect.value);
+        presetCell.append(presetSelect);
+        const [label,cls]=status(shownRow,!live), state=node('td');state.append(node('span',label,'status '+cls));
+        const chips=[], holder=node('td'), strip=node('div',null,'chips');
+        for(let i=0;i<8;i++){
+            const c=row.cards?.[i], procs=asArray(c?.processes);
+            const selfCard = !!row.reserved && (!Array.isArray(row.external_occupied) || !row.external_occupied.includes(i));
+            const cl=!c?'unknown':!healthy(c)?'bad':procs.length?(selfCard?'self':'used'):!row.known?'unknown':row.reserved?'self':'good';
+            const ch=node('button',i,'chip '+cl);ch.type='button';
+            ch.title=c?'NPU '+i+' · '+c.health+' · '+gib(c.hbm_mb)+' GiB · '+(row.known||procs.length ? procs.length+' 个进程' : '进程状态未确认'):'NPU '+i+' · 缺少读数';
+            ch.setAttribute('aria-label',host+' '+ch.title);ch.setAttribute('aria-controls','detail');
+            ch.onclick=()=>showDetail(host,i,true);focusKey(ch,'card-'+host+'-'+i);chips.push(ch);strip.append(ch);
+        }
+        holder.append(strip);
+        const attempts=Number.isFinite(u.attempts)?u.attempts:null;
+        const counts=(u.busy_samples??'—')+' / '+(u.samples??'—')+' / '+(attempts??'—');
+        const idle = row.external_idle_s;
+        const idleText = !row.known || !Number.isFinite(idle) ? '—' :
+            idle >= 86400 ? '≥ 24 小时' :
+            idle >= 3600 ? (idle/3600).toFixed(1)+' 小时' :
+            idle >= 60 ? Math.round(idle/60)+' 分钟' : idle+' 秒';
+        const busyness = Number.isFinite(row.busyness) ? row.busyness : null;
+        const busyCell = node('td', busyness===null ? '—' : busyness.toFixed(2),
+            'num busyness'+(busyness===null?'':busyness<=0.25?' low':busyness<=0.5?' mid':' high'));
+        if(busyness!==null){
+            const d = row.busyness_detail || {};
+            busyCell.title = '忙碌度 '+busyness.toFixed(2)+' · 占用 '+(d.occ??'—')+' / 闯入 '+(d.arr??'—')+
+                '（λ='+(d.arrival_rate_per_h??'—')+' 次/小时） / 余热 '+(d.heat??'—')+
+                ' · 24h 外部闯入 '+(d.ext_transitions_24h??'—')+' 次';
+        }
+        tr.append(node('td',!live || rank<0?'—':String(rank+1).padStart(2,'0'),'rank'),
+            addr,poolCell,presetCell,state,node('td',idleText,'num'),busyCell,holder);
+        if(forecast){
+            const estimate=rank<0 || forecast.error ? '—' : Number.isFinite(row.conflict_probability) ? percent(row.conflict_probability) : '样本不足';
+            const cell=node('td',estimate,'num');
+            if(rank>=0 && !forecast.error) cell.title='有已知结果的历史起点 '+(row.conflict_known_outcomes??0)+' 个';
+            tr.append(cell);
+        }
+        const recent=node('td',percent(u2.busy_rate),'num recent');
+        recent.title='近 2 小时忙样本 '+(u2.busy_samples??'—')+' / 有效 '+(u2.samples??'—')+' / 已采样 '+(u2.attempts??'—');
+        tr.append(recent,node('td',percent(u.busy_rate),'num'),node('td',Number.isFinite(u.card_rate)?(u.card_rate*8).toFixed(2):'—','num'),node('td',counts,'num'));
+        body.append(tr);displayRows.set(host,{tr,ip:address,chips});
+    }
+    byId('nodes').replaceChildren(body);
+    if(!ui.host) ui.host=order[0];
+    showDetail(ui.host,ui.card,false);
+}
+
+function bucket(entry, present){
+    if(!present) return {attempts:0,valid:0,busy:0,cards:0};
+    if(entry===null) return {attempts:1,valid:0,busy:0,cards:0};
+    if(Number.isFinite(entry)){
+        const cards=Math.min(8,safeCount(entry));
+        return {attempts:1,valid:1,busy:Number(cards>0),cards,self:0,ext:Number(cards>0)};
+    }
+    const attempts=Math.min(samplesPerCell,safeCount(entry?.attempts));
+    const valid=Math.min(attempts,safeCount(entry?.valid));
+    const self=Math.min(valid,safeCount(entry?.self));
+    const ext=Math.min(Math.max(0,valid-self),safeCount(entry?.ext));
+    return {attempts,valid,busy:Math.min(valid,safeCount(entry?.busy)),cards:Math.min(valid*8,safeCount(entry?.cards)),self,ext};
+}
+function pickCell(host,slot,focus=false){
+    const current=cellTargets.get(host+'-'+slot);
+    if(!current) return;
+    const prev=cellTargets.get(ui.heatHost+'-'+ui.heatSlot);
+    if(prev) prev.classList.remove('picked');
+    ui.heatHost=host;ui.heatSlot=slot;selectedTip=current.title;
+    current.classList.add('picked');byId('htip').textContent=selectedTip;
+    if(focus){
+        current.parentElement.querySelector('[tabindex="0"]')?.setAttribute('tabindex','-1');
+        current.tabIndex=0;current.focus();
+    }
+    saveUI();
+}
+function renderHistory(){
+    const nowSlot=Math.floor(report.time/600), first=nowSlot-143, history=report.history||{};
+    historyFirst=first;cellTargets.clear();
+    const historyRows=document.createDocumentFragment(), activeBuckets=new Set();
+    const interval=Number(report.sample_interval_s)||(Number(report.sample_interval_min)||0)*60||10;
+    const perCell=Math.max(1,Math.min(samplesPerCell,Math.round(600/interval)));
+    let attempts=0,valid=0;
+    if(!hosts.includes(ui.heatHost)||ui.heatSlot<first||ui.heatSlot>nowSlot) {ui.heatHost=null;ui.heatSlot=null;selectedTip='';}
+    for(const host of hosts){
+        const line=node('div',null,'hrow'), strip=node('div',null,'strip');
+        strip.setAttribute('role','group');strip.setAttribute('aria-label',host+' 近 24 小时');
+        const rowFocusSlot=ui.heatHost===host && ui.heatSlot!==null ? ui.heatSlot : nowSlot;
+        for(let slot=first;slot<=nowSlot;slot++){
+            const values=history[slot],seen=!!values && Object.hasOwn(values,host);
+            const v=bucket(seen ? values[host] : undefined,seen);
+            if(v.attempts) activeBuckets.add(slot);
+            attempts+=v.attempts;valid+=v.valid;
+            const expected=slot===nowSlot ? Math.max(v.attempts,Math.min(perCell,1+Math.floor((report.time-slot*600)/interval))) : perCell;
+            const avg=v.valid?v.cards/v.valid:null, rate=v.valid?v.busy/v.valid:null;
+            const failed=v.attempts-v.valid, missing=Math.max(0,expected-v.attempts);
+            const selfOnly=v.self>0 && v.ext===0;
+            const cls=!v.attempts?'':!v.valid?'failed':avg===0?'free':selfOnly?'self':avg<=3?'part':avg<8?'many':'full';
+            const cell=node('button',null,'slot '+cls+(v.valid && failed?' mixed':''));
+            cell.type='button';cell.tabIndex=slot===rowFocusSlot?0:-1;
+            cell.dataset.host=host;cell.dataset.slot=slot;
+            const avgText=avg===null?'—':avg.toFixed(2)+' / 8 卡';
+            cell.title=host+'　'+stamp(slot*600)+'–'+when(slot+1)+'　有效 '+v.valid+' / 已采样 '+v.attempts+' · 忙 '+v.busy+' / '+v.valid+'（'+percent(rate)+'） · 平均占卡 '+avgText+' · 本机服务 '+v.self+' / 外部 '+v.ext+' · 失败 '+failed+' · 缺测 '+missing;
+            cell.setAttribute('aria-label',cell.title);
+            focusKey(cell,'heat-'+host+'-'+slot);cellTargets.set(host+'-'+slot,cell);
+            if(ui.heatHost===host && ui.heatSlot===slot){cell.classList.add('picked');selectedTip=cell.title;}
+            strip.append(cell);
+        }
+        line.append(node('strong',host),strip);historyRows.append(line);
+    }
+    const axis=node('div',null,'axis'), ticks=node('div',null,'ticks');
+    [first,first+36,first+72,first+108,first+144].forEach(t=>ticks.append(node('span',when(t))));
+    axis.append(node('span'),ticks);historyRows.append(axis);byId('hist').replaceChildren(historyRows);
+    if(!historyPositioned){
+        const scroller=byId('hist').parentElement;
+        scroller.scrollLeft=Math.max(0,scroller.scrollWidth-scroller.clientWidth-(ui.historyRight||0));
+        historyPositioned=true;
+    }
+    byId('coverage').textContent='每格 10 分钟，最多 '+perCell+' 个样本 · 已观测 '+activeBuckets.size+' / 144 个时段';
+    byId('coverage').title=hosts.length+' 台合计有效 '+valid.toLocaleString('zh-CN')+' 次，已采样 '+attempts.toLocaleString('zh-CN')+' 次';
+    byId('htip').textContent=selectedTip || '悬停或点选时段可查看样本、忙比例和平均占卡数。键盘方向键可切换时段或主机。';
+}
+function validReport(value){return !!value && typeof value==='object' && Number.isFinite(value.time) && value.time>0 && value.rows && typeof value.rows==='object' && !Array.isArray(value.rows) && Object.keys(value.rows).length>0;}
+function lossText(seconds){
+    if(!Number.isFinite(seconds)) return '—';
+    if(seconds < 60) return Math.round(seconds)+' 秒';
+    if(seconds < 3600) return Math.round(seconds/60)+' 分钟';
+    return (seconds/3600).toFixed(1)+' 小时';
+}
+function renderInterruptions(){
+    const data=report?.interruptions||{}, windows=data.windows||{};
+    const select=byId('intrProject'), current=select.value;
+    const names=new Set();
+    for(const w of Object.values(windows)) for(const e of Object.values(w.by_host||{})){
+        for(const p of Object.keys(e.projects||{})) if(p) names.add(p);
+        for(const p of Object.keys(e.by_project||{})) if(p) names.add(p);
+    }
+    const options=[...names].sort(compareHosts);
+    if(select.dataset.filled !== options.join('|')){
+        select.replaceChildren(node('option','全部项目'));
+        select.firstElementChild.value='';
+        for(const name of options){ const option=node('option',name); option.value=name; select.append(option); }
+        select.dataset.filled=options.join('|');
+        select.value=options.includes(current)?current:'';
+    }
+    const project=select.value, includeAbort=byId('intrAbort').checked;
+    const win=windows[intrWindow]||{by_host:{}};
+    const entries=[];
+    for(const [host,e] of Object.entries(win.by_host||{})){
+        let count=e.count||0, abort=e.abort||0, loss=e.loss_s||0, abortLoss=e.abort_loss_s||0,
+            last=e.last_ts, abortLast=e.abort_last_ts;
+        if(project){
+            const per=(e.by_project||{})[project]||{};
+            count=per.count||0; abort=per.abort||0;
+            loss=per.loss_s||0; abortLoss=per.abort_loss_s||0;
+            last=per.last_ts; abortLast=per.abort_last_ts;
+        }
+        const total=count+(includeAbort?abort:0);
+        if(total>0) entries.push({host,entry:e,count,abort,total,loss,abortLoss,last,abortLast});
+    }
+    entries.sort((a,b)=> b.total-a.total || compareHosts(a.host,b.host));
+    const frag=document.createDocumentFragment();
+    for(const {host,entry,count,abort,total,loss,abortLoss,last,abortLast} of entries){
+        let projects;
+        if(project) projects=project+' ×'+(count+(includeAbort?abort:0));
+        else if(includeAbort) projects=Object.entries(entry.by_project||{})
+            .filter(([,v])=>((v.count||0)+(v.abort||0))>0)
+            .sort((a,b)=>((b[1].count||0)+(b[1].abort||0))-((a[1].count||0)+(a[1].abort||0)))
+            .map(([name,v])=>{ const n=(v.count||0)+(v.abort||0); return name+' ×'+n+(v.abort?'（中止 '+v.abort+'）':''); }).join(' · ')||'—';
+        else projects=Object.entries(entry.projects||{}).sort((a,b)=>b[1]-a[1])
+            .map(([name,n])=>name+' ×'+n).join(' · ')||'—';
+        const lossTextOut=lossText(loss)+(includeAbort&&abortLoss?'（中止 '+lossText(abortLoss)+'）':'');
+        const lastOut=(Number.isFinite(last)?stamp(last):'—')+
+            (includeAbort&&Number.isFinite(abortLast)?' / 中止 '+stamp(abortLast):'');
+        const tr=node('tr');
+        tr.append(node('td',host,'num'),
+            node('td',total+(includeAbort&&abort?'（外部 '+count+' / 中止 '+abort+'）':''),'num'),
+            node('td',lossTextOut,'num'),
+            node('td',projects),
+            node('td',lastOut));
+        frag.append(tr);
+    }
+    byId('intrRows').replaceChildren(frag);
+    const empty=byId('intrEmpty');
+    empty.hidden=entries.length>0;
+    empty.textContent='近 '+intrWindow+(project?' · 项目 '+project:'')+(includeAbort?'（含观测中止）':'')+' 暂无本机程序被打断记录';
+    const recent=(data.recent||[]).filter(r => (!project||r.project===project) && (includeAbort||r.kind!=='observer_abort')).slice(0,20);
+    byId('intrDetail').hidden = recent.length===0;
+    byId('intrSummary').textContent='最近打断明细（'+recent.length+' 条，最多 20 条）';
+    const detailFrag=document.createDocumentFragment();
+    for(const r of recent){
+        const kind = r.kind==='observer_abort' ? '观测中止' : '外部抢占';
+        const tr=node('tr');
+        tr.append(node('td',Number.isFinite(r.ts)?stamp(r.ts):'—','num'),
+            node('td',r.host||'—','num'),
+            node('td',(r.project||'unknown')+' / '+(r.program||'—')),
+            node('td',kind),
+            node('td',Number.isFinite(r.runtime_s)?lossText(r.runtime_s):'—','num'),
+            node('td',Number.isFinite(r.busyness_at_start)?r.busyness_at_start.toFixed(2):'—','num'),
+            node('td',[foreignText(r.foreign_pids),r.reason||null].filter(Boolean).join(' · ')||'—'));
+        detailFrag.append(tr);
+    }
+    byId('intrRecent').replaceChildren(detailFrag);
+    for(const [id,winName] of [['intr24','24h'],['intr7','7d'],['intr30','30d']])
+        byId(id).setAttribute('aria-pressed', String(winName===intrWindow));
+}
+function foreignText(value){
+    if(value===null||value===undefined||value==='') return '';
+    if(Array.isArray(value)) return value.length?'PID '+value.join(', '):'';
+    if(typeof value==='string'){
+        if(value.startsWith('[')){
+            try{ const parsed=JSON.parse(value); return Array.isArray(parsed)?foreignText(parsed):value; }catch{ return value; }
+        }
+        if(!Number.isNaN(Number(value))) return 'PID '+value;
+        return value;
+    }
+    return String(value);
+}
+function durationText(seconds){
+    if(!Number.isFinite(seconds)) return '—';
+    if(seconds < 60) return Math.round(seconds)+' 秒';
+    if(seconds < 3600) return Math.round(seconds/60)+' 分钟';
+    return (seconds/3600).toFixed(1)+' 小时';
+}
+function queueStatusBadge(status){
+    const map={queued:['排队中','held'],admitted:['已唤醒','held'],running:['运行中','good'],
+        done:['完成','good'],failed:['失败','bad'],expired:['过期','unknown'],cancelled:['已取消','unknown']};
+    const pair=map[status]||[status||'—','unknown'];
+    return node('span',pair[0],'status '+pair[1]);
+}
+function rangeText(declared, effective, hardCap){
+    const a=Number.isFinite(declared)?declared.toFixed(1):'—';
+    const b=Number.isFinite(effective)?effective.toFixed(1):'—';
+    const c=Number.isFinite(hardCap)?hardCap.toFixed(1):'—';
+    const raised=Number.isFinite(declared)&&Number.isFinite(effective)&&effective>declared+0.01;
+    return a+' → '+b+' ('+c+')'+(raised?' ⬆':'');
+}
+function renderQueuePanels(){
+    const data=report?.reservations||{}, counts=data.counts||{};
+    const active=data.active||[], recent=data.recent||[], now=report?.time||Date.now()/1000;
+    byId('resCoverage').textContent='服务端调度：采样循环只发通知，队列由独立线程按 FIFO + 保守回填 + 饥饿预留推进';
+    byId('resCounts').textContent='排队 '+(counts.queued||0)+' · 已唤醒 '+(counts.admitted||0)+
+        ' · 运行中 '+(counts.running||0)+' · 完成 '+(counts.done||0)+' · 失败 '+(counts.failed||0)+
+        ' · 过期 '+(counts.expired||0)+' · 取消 '+(counts.cancelled||0);
+    const frag=document.createDocumentFragment();
+    for(const item of active){
+        const tr=node('tr');
+        const state=node('td');state.append(queueStatusBadge(item.status));
+        const proj=node('td',(item.project||'unknown')+' / '+(item.task_key||'—'));
+        if(item.argv_redacted) proj.title=item.argv_redacted;
+        const elapsed=item.status==='running'?(now-(item.started_at||now)):(now-(item.created_at||now));
+        const host=item.status==='running'||item.status==='admitted'?(item.assigned_host||'—'):(item.wait_reason||'—');
+        tr.append(node('td',String(item.id||'').slice(-12),'num'),state,proj,
+            node('td',rangeText(item.declared_minutes,item.effective_minutes,item.hard_cap_minutes),'num'),
+            node('td',durationText(elapsed),'num'),
+            node('td',host),
+            node('td',(item.attempts??0)+' / '+(item.max_attempts??'—'),'num'));
+        frag.append(tr);
+    }
+    byId('resRows').replaceChildren(frag);
+    byId('resEmpty').hidden=active.length>0;
+    byId('resSummary').textContent='最近完成的预约（'+recent.length+' 条）';
+    byId('resDetail').hidden=recent.length===0;
+    const recFrag=document.createDocumentFragment();
+    for(const item of recent){
+        const tr=node('tr'), state=node('td');state.append(queueStatusBadge(item.status));
+        const started=item.started_at, ended=item.finished_at;
+        tr.append(node('td',String(item.id||'').slice(-12),'num'),state,
+            node('td',(item.project||'unknown')+' / '+(item.task_key||'—')),
+            node('td',rangeText(item.declared_minutes,item.effective_minutes,item.hard_cap_minutes),'num'),
+            node('td',Number.isFinite(started)&&Number.isFinite(ended)?durationText(ended-started):'—','num'),
+            node('td',item.last_exit_code===null||item.last_exit_code===undefined?'—':String(item.last_exit_code),'num'),
+            node('td',Number.isFinite(ended)?stamp(ended):'—','num'));
+        recFrag.append(tr);
+    }
+    byId('resRecent').replaceChildren(recFrag);
+    const audit=report?.duration_audit||{}, windows=audit.windows||{}, projects=windows[auditWindow]||{};
+    const auditFrag=document.createDocumentFragment();
+    for(const [project,s] of Object.entries(projects).sort((a,b)=>
+            ((b[1].severe||0)*100+(b[1].total||0))-((a[1].severe||0)*100+(a[1].total||0)))){
+        const tr=node('tr');
+        tr.append(node('td',project),node('td',String(s.total??0),'num'),
+            node('td',String(s.severe??0),'num'),node('td',String(s.warn??0),'num'),
+            node('td',String(s.exceeded??0),'num'),
+            node('td',Number.isFinite(s.ratio_avg)?s.ratio_avg.toFixed(2)+'×':'—','num'));
+        auditFrag.append(tr);
+    }
+    byId('auditRows').replaceChildren(auditFrag);
+    byId('auditEmpty').hidden=Object.keys(projects).length>0;
+    byId('auditCoverage').textContent='严重低报：触发硬上限强杀(78)、短任务直通实际超 12 分钟、或超申报 1.5 倍且绝对超出 5 分钟';
+    for(const [id,name] of [['audit24','24h'],['audit7','7d'],['audit30','30d']])
+        byId(id).setAttribute('aria-pressed',String(name===auditWindow));
+    const warn=byId('resWarning'), messages=[];
+    let exceeded=0;
+    for(const s of Object.values(windows['24h']||{})) exceeded += Number(s.exceeded||0);
+    if(exceeded>0) messages.push('近 24 小时有 '+exceeded+' 次任务触发硬上限强杀（78）');
+    const queuedLong=active.filter(x=>x.status==='queued' && now-(x.created_at||now)>7200);
+    if(queuedLong.length) messages.push(queuedLong.length+' 个预约排队超过 2 小时');
+    for(const [p,s] of Object.entries(projects)) if((s.severe||0)>=2)
+        messages.push('项目 '+p+' 7 天内严重低报 '+s.severe+' 次');
+    warn.textContent=messages.join(' · ');
+    warn.hidden=messages.length===0;
+}
+function repaint(next){
+    if(!validReport(next)) return false;
+    if(report && next.time < report.time) return true;
+    const nextHosts=Object.keys(next.rows).sort(compareHosts);
+    const sameHosts=hosts.length===nextHosts.length && hosts.every((h,i)=>h===nextHosts[i]);
+    if(report && sameHosts && next.time === report.time && next.generation === report.generation
+       && next.preset === report.preset && next.min_external_idle_s === report.min_external_idle_s
+       && JSON.stringify(next.host_presets || {}) === JSON.stringify(report.host_presets || {})){renderFreshness();return true;}
+    const key=document.activeElement?.dataset?.focusKey;
+    hosts=nextHosts;
+    if(ui.host && !hosts.includes(ui.host)){ui.host=null;ui.card=null;ui.detailOpen=false;}
+    report=next;focusTargets=new Map();lastFresh=fresh(report);
+    const a5Count=hosts.filter(h=>archOfHost(h)==='A5').length, a3Count=hosts.filter(h=>archOfHost(h)==='A3').length;
+    byId('poolSize').textContent=hosts.length+' 台服务器 · A5 '+a5Count+' 台 / A3 '+a3Count+' 台';
+    renderFreshness();renderRows();renderHistory();renderInterruptions();renderQueuePanels();
+    if(key && focusTargets.has(key)) focusTargets.get(key).focus({preventScroll:true});
+    const interval=Number(report.sample_interval_s)||Number(report.sample_interval_min)*60;
+    byId('cadence').textContent='北京时间 · '+(Number.isFinite(interval) ? '采样间隔 '+interval+' 秒' : '本机后台采样')+' · '+(fileMode?'文件模式 · 每 10 秒读取文件':'本机服务 · 每 10 秒刷新');
+    renderPreset();
+    syncControls();
+    return true;
+}
+async function postJSON(url, body){
+    const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const text=await response.text();
+    if(!response.ok) throw new Error(text || ('HTTP '+response.status));
+    return text ? JSON.parse(text) : {};
+}
+async function setBlacklist(host, blocked){
+    if(fileMode) return;
+    const entry={blocked,startedAt:Date.now()};
+    pendingBlacklist.set(host,entry);
+    renderRows();
+    try{
+        await postJSON('/api/blacklist',{host,blocked});
+        byId('cfgMsg').textContent=(blocked?'已拉黑 ':'已解禁 ')+host;
+        await refresh(true);
+    }catch(error){
+        if(pendingBlacklist.get(host)===entry){
+            pendingBlacklist.delete(host);
+            byId('cfgMsg').textContent='操作失败：'+error.message;
+            renderRows();
+        }
+    }
+}
+function reconcileBlacklistPending(){
+    if(!pendingBlacklist.size || !report || !report.rows) return;
+    const now=Date.now();
+    for(const [host,entry] of [...pendingBlacklist]){
+        const row=report.rows[host];
+        if(row && Boolean(row.blacklisted)===entry.blocked){
+            pendingBlacklist.delete(host);
+        }else if(now-entry.startedAt>40000){
+            pendingBlacklist.delete(host);
+        }
+    }
+}
+async function saveIdle(){
+    const value=Number(byId('idleInput').value);
+    if(!Number.isFinite(value)||value<0){byId('cfgMsg').textContent='请输入非负秒数';return;}
+    try{
+        await postJSON('/api/config',{min_external_idle_s:value});
+        byId('cfgMsg').textContent='门槛已改为 '+value+' 秒，下一轮采样生效';
+        await refresh(true);
+    }catch(error){ byId('cfgMsg').textContent='保存失败：'+error.message; }
+}
+function syncControls(){
+    const input=byId('idleInput');
+    const saveButton=byId('idleSave');
+    if(!input) return;
+    if(fileMode){
+        input.disabled=true;
+        if(saveButton) saveButton.disabled=true;
+        return;
+    }
+    input.disabled=false;
+    if(saveButton) saveButton.disabled=false;
+    if(document.activeElement===input) return;
+    const seconds=report?.config?.min_external_idle_s ?? report?.min_external_idle_s;
+    if(Number.isFinite(seconds)) input.value=String(seconds);
+}
+let pendingPreset = null;
+const presetLabels = {conservative:'保守', moderate:'一般', aggressive:'激进'};
+function currentPreset(){ return report?.preset || 'moderate'; }
+function renderPreset(){
+    const active = pendingPreset || currentPreset();
+    for(const name of Object.keys(presetLabels)){
+        const button = document.querySelector('button[data-preset="'+name+'"]');
+        if(!button) continue;
+        button.setAttribute('aria-pressed', String(name === active));
+        button.disabled = fileMode;
+    }
+    const saveButton = byId('presetSave');
+    if(saveButton) saveButton.disabled = fileMode;
+    const hint = byId('presetHint');
+    if(!hint) return;
+    const profile = (report?.presets || {})[active] || {};
+    const parts = ['当前：'+(presetLabels[active] || active)];
+    if(Number.isFinite(profile.max_conflict_prob))
+        parts.push('可接受冲突概率 ≤'+Math.round(profile.max_conflict_prob*100)+'%');
+    if(Number.isFinite(profile.busyness_at_short))
+        parts.push('忙碌度上限 '+profile.busyness_at_short.toFixed(2)+'→'+Number(profile.busyness_at_long).toFixed(2));
+    const overrideCount = report?.host_presets ? Object.keys(report.host_presets).length : 0;
+    if(overrideCount) parts.push('单机覆盖 '+overrideCount+' 台');
+    if(pendingPreset && pendingPreset !== currentPreset()) parts.push('（未应用，点“应用”）');
+    if(fileMode) parts.push('静态快照不可修改');
+    hint.textContent = parts.join(' · ');
+}
+function selectPreset(name){ if(fileMode) return; pendingPreset = name; renderPreset(); }
+async function applyPreset(){
+    if(fileMode) return;
+    const name = pendingPreset || currentPreset();
+    try{
+        const result = await postJSON('/api/preset',{preset:name});
+        pendingPreset = null;
+        if(report){
+            report.preset = (result && result.preset) || name;
+            if(result && result.profiles) report.presets = result.profiles;
+            for(const row of Object.values(report.rows || {})){
+                if(!row.preset_override) row.preset_effective = report.preset;
+            }
+        }
+        renderPreset();
+        renderRows();
+        byId('cfgMsg').textContent = '方案已改为 '+presetLabels[name]+'，下一轮采样生效';
+        await refresh(true);
+    }catch(error){ byId('cfgMsg').textContent = '方案切换失败：'+error.message; }
+}
+function hostPresetTitle(host,row){
+    const globalName=report?.preset || 'moderate';
+    const override=row?.preset_override;
+    const effective=override || row?.preset_effective || globalName;
+    const profile=(report?.presets || {})[effective] || {};
+    const parts=['本机生效：'+(presetLabels[effective] || effective)+(override ? '（覆盖全局 '+(presetLabels[globalName] || globalName)+'）' : '（跟随全局）')];
+    if(Number.isFinite(profile.max_conflict_prob))
+        parts.push('可接受冲突概率 ≤'+Math.round(profile.max_conflict_prob*100)+'%');
+    if(Number.isFinite(profile.busyness_at_short))
+        parts.push('忙碌度上限 '+profile.busyness_at_short.toFixed(2)+'→'+Number(profile.busyness_at_long).toFixed(2));
+    return parts.join(' · ');
+}
+async function setHostPreset(host,value){
+    if(fileMode) return;
+    const name=value || 'global';
+    try{
+        const result=await postJSON('/api/host-preset',{host,preset:name});
+        if(report){
+            report.host_presets=result.host_presets || {};
+            const row=report.rows?.[host];
+            if(row){
+                row.preset_override=report.host_presets[host] || null;
+                row.preset_effective=row.preset_override || report.preset || 'moderate';
+            }
+        }
+        byId('cfgMsg').textContent='已设置 '+host+' 的抢断方案：'+(name==='global'?'跟随全局':(presetLabels[name] || name))+'，下一轮采样生效';
+        renderRows();
+    }catch(error){ byId('cfgMsg').textContent='方案切换失败：'+error.message; renderRows(); }
+}
+
+async function refresh(manual=false){
+    if(fileMode){
+        saveUI();
+        if(manual || !document.hidden) location.reload();
+        return;
+    }
+    if(fetchPending) return;
+    fetchPending=true;
+    const button=byId('refresh');button.disabled=true;button.textContent='正在读取…';
+    const control=new AbortController(), stop=setTimeout(()=>control.abort(),6500);
+    try{
+        const response=await fetch('/api/latest',{cache:'no-store',signal:control.signal});
+        if(!response.ok) throw new Error('采样接口未就绪');
+        const value=await response.json();
+        if(!validReport(value)) throw new Error('快照格式无效');
+        apiFault=false;repaint(value);
+    }catch{apiFault=true;renderFreshness();}
+    finally{clearTimeout(stop);button.disabled=false;button.textContent='立即刷新';fetchPending=false;}
+}
+readUI();
+byId('liveLink').hidden=!fileMode;
+byId('refresh').addEventListener('click',()=>refresh(true));
+for(const name of Object.keys(presetLabels))
+    document.querySelector('button[data-preset="'+name+'"]')?.addEventListener('click',()=>selectPreset(name));
+byId('presetSave').addEventListener('click',applyPreset);
+byId('idleSave').addEventListener('click',saveIdle);
+byId('idleInput').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();saveIdle();}});
+for(const [id,winName] of [['intr24','24h'],['intr7','7d'],['intr30','30d']])
+    byId(id).addEventListener('click',()=>{intrWindow=winName;renderInterruptions();});
+byId('intrProject').addEventListener('change',renderInterruptions);
+byId('intrAbort').addEventListener('change',renderInterruptions);
+for(const [id,name] of [['audit24','24h'],['audit7','7d'],['audit30','30d']])
+    byId(id).addEventListener('click',()=>{auditWindow=name;renderQueuePanels();});
+byId('detail').addEventListener('toggle',()=>{
+    const opened=byId('detail').open;
+    if(ui.detailOpen!==opened && report){ui.detailOpen=opened;showDetail(ui.host,ui.card,false);}
+});
+function hovered(event){
+    const cell=event.target.closest('button[data-slot]');
+    if(cell && byId('htip').textContent!==cell.title) byId('htip').textContent=cell.title;
+}
+byId('hist').parentElement.addEventListener('scroll',e=>{
+    const box=e.currentTarget;ui.historyRight=Math.max(0,box.scrollWidth-box.clientWidth-box.scrollLeft);saveUI();
+},{passive:true});
+byId('hist').addEventListener('pointerover',hovered);
+byId('hist').addEventListener('focusin',hovered);
+byId('hist').addEventListener('click',e=>{
+    const cell=e.target.closest('button[data-slot]');
+    if(cell)pickCell(cell.dataset.host,Number(cell.dataset.slot),true);
+});
+byId('hist').addEventListener('keydown',e=>{
+    const cell=e.target.closest('button[data-slot]');if(!cell)return;
+    let slot=Number(cell.dataset.slot), idx=hosts.indexOf(cell.dataset.host);
+    switch(e.key){
+        case 'ArrowLeft': slot--;break;
+        case 'ArrowRight': slot++;break;
+        case 'ArrowUp': idx--;break;
+        case 'ArrowDown': idx++;break;
+        case 'Home': slot=historyFirst;break;
+        case 'End': slot=historyFirst+143;break;
+        default:return;
+    }
+    e.preventDefault();pickCell(hosts[Math.max(0,Math.min(hosts.length-1,idx))],Math.max(historyFirst,Math.min(historyFirst+143,slot)),true);
+});
+for(const btn of document.querySelectorAll('button[data-arch]')) btn.addEventListener('click',()=>{
+    currentArch=btn.dataset.arch;
+    renderArchTabs();
+    renderFreshness();
+    renderRows();
+});
+try{repaint(JSON.parse(byId('payload').textContent));}catch{}
+renderPreset();
+renderFreshness();
+if(!fileMode) refresh();
+setInterval(()=>refresh(),10000);
+setInterval(renderFreshness,1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){renderFreshness();if(!fileMode) refresh();}});
+</script>
+</body>
+</html>

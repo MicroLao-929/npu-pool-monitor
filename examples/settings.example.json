@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "default_arch": "A5",
+  "service": {"port": 18868, "instance_id": "<local-id>"},
+  "ssh": {"identity_file": null, "known_hosts": null},
+  "remote": {"lock_path": "/run/lock/npu-pool.lock", "owner_path": "/run/lock/npu-pool.owner"},
+  "arch_profiles": {
+    "A5": {"model": "Ascend950DT", "workdir": "/mnt/share/<user>", "npu_slots": 8},
+    "A3": {"model": "Ascend910", "workdir": "/mnt/share/<user>", "npu_slots": 8, "chips_per_npu": 2}
+  }
+}

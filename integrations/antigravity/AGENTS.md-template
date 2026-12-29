@@ -1,0 +1,31 @@
+# 全局规则：远程昇腾 NPU 机器池（所有 Antigravity 会话适用，不限工作区）
+
+## 一、只有需要用到 NPU 的任务，才必须走机器池客户端选机与派发
+
+**适用范围**：只有需要使用 NPU 的任务（训练、推理、基准/压测、NPU 编译等会占用加速卡的任务）必须通过机器池客户端选机/派发/排队。
+不需要 NPU 的任务（纯 CPU 运算、文件读写/搬运、日志分析、git 操作、代码查看/编辑、简单 shell 查询等）**不要求**走选机服务、不占租约，可直接连接指定或任意可达的远程机器；但仍须遵守容器内操作、宿主机只读与不干扰他人 NPU 任务的规则。
+
+- 客户端：`<repo>\scripts\observe_ascend_pool.ps1`（或 Python 入口 `<repo>\scripts\ascend_npu_pool.py`）。
+  需要 NPU 的任务不要手工 ping/直连挑机，不要绕过租约直接 `ssh` 上去跑任务或另起调度循环；不要复制脚本或另起 `--serve`。
+- **默认只申请 A5**（`Ascend950DT`）：所有选机/派发/预约/接口默认 `arch=A5`；需要 **A3**（`Ascend910`）时显式传 `-Arch A3`（Python `--arch A3`；HTTP `/api/admit?arch=A3`、`/api/dispatch/prepare` 与 `/api/reservations` 的 `"arch":"A3"`）。
+- 看板 `http://127.0.0.1:18868/` 的机器优先级表有 **A5 / A3 两个 Tab**；A3 主机为 `80.5.17.101` / `80.5.17.103`，已加入清单并在 A3 Tab 观测，但目前没有项目容器 `<container>`，其 `/mnt/share` 是另一套 NFS（没有 `/mnt/share/<user>`），容器未就绪前不满足派发条件。不要用 A5 镜像去 A3 上建容器，也不要借用其他用户的容器。
+- 机器是否合格全部由服务判定：`-Select` 取当前首选机；多机用 `-Count N`（同一 HCCL 连通池内的 N 台）或 `-Pick "ip1,ip2"`（显式指定；每台须在当前候选内且同属一个连通池，按给定顺序输出）；`-Only <ip>` / `-Exclude <ip>`（可重复）；连通池需要更新时跑 `-HcclProbe`。不要自己算空闲门槛或逐台查健康/容器/占用，也不要自己拼两台互不相通的机器。
+- **`-ExpectedMinutes` 必填**（`0 < D ≤ 1440`，按实际预估填写，不得低报绕过低忙准入；缺/非法退出 2 / HTTP 400）。`-FallbackOnWaitTimeout` 对长任务默认禁用，不得用来绕过准入。
+- 没有空闲窗口时不要空转等待，也不要换方式绕过：用服务端持久预约队列：
+  - `& $pool -ExpectedMinutes 60 -Wait -Run @('bash','/mnt/share/<user>/.../run.sh')` 提交并跟踪到结束；
+  - `-Reserve` 立即返回预约 ID；`-Follow` 提交并跟踪；`-Queue` 看队列；`-ReservationStatus` / `-ReservationLogs` / `-ReservationCancel` 管理单个预约。
+  - 客户端退出不丢任务，机器空出来后服务自动唤醒续接；预约按提交时的 `arch` 只在对应代际调度。
+- 共享配置只通过看板修改：连续空闲门槛（默认 180 秒，`POST /api/config`）；全局抢断容忍方案（保守/一般/激进，`POST /api/preset`）；**主机表每行的「抢断方案」下拉**可为单台覆盖（跟随全局/保守/一般/激进，单机优先于全局，`POST /api/host-preset`）；主机拉黑/解禁（`POST /api/blacklist`）。不要直接改 `.npu-pool/` 下的文件/数据库；服务用 `<repo>\start-service.bat` 启停，不要另起 `--serve`。超过 30 秒的快照不得用于派发。
+- 细则：`<repo>\SELECTION-RULES.md`（4.2 预约队列、4.3 抢断方案与单机覆盖、4.4 代际与 arch 参数）与技能 `ascend-npu-pool`。
+
+## 二、远程操作一律在容器内，不污染宿主机
+
+- 训练、推理、编译、依赖安装、数据处理都在容器内：`docker exec -w /mnt/share/<user> <容器> <命令>`；容器名见 `<repo>\scripts\ascend_npu_hosts.json`（A5 目前都是 `<container>`）。A3 两台目前没有项目容器，不要拿别人的容器来用。
+- 宿主机只允许：只读检查（`npu-smi info`、`docker ps/inspect/images`、`df`、`ls`、`cat 日志`）与容器生命周期（`docker start/stop`、`docker exec`）。
+- 禁止在宿主机上装包/升级、改 `/etc` `/usr/local`/sshd/网络/驱动、直接跑训练推理。产物统一放 `/mnt/share/<user>`（A5 的 NFS）；A3 的 `/mnt/share` 是另一套 NFS（`172.27.1.1:/Share`），目前没有 `/mnt/share/<user>`，不要写到别人的目录。
+- 容器不存在时按 `<repo>\CONTAINER-SPEC.md` 的固定 `docker run`；A5 镜像只认 `<image-id>`，先看本地镜像，没有再在 `/mnt/share/images` 找归档 `docker load`，仍找不到就停下报告，**不拉取、不换用其他镜像**。A3 的镜像/容器规范未指定时先问用户，不擅自选镜像。
+- 连不上远端先 `observe_ascend_pool.ps1 -Recover`（或 `POST /api/recover`）；仍不通再关 Wi-Fi 30 秒，最后才 `D:\tools\aitools\vpn-fix\fix-vpn.cmd`。本机到 `80.5.17.0/24` 无直连路由，A3 SSH 已在 `~/.ssh/config` 配 `ProxyJump root@<host>`，不要改动该配置。
+
+## 三、凭据
+
+- 口令只用于一次登录，不写入文件、命令行参数、报告、日志或持久环境变量；按 `SELECTION-RULES.md` 与技能 `ascend-npu-pool` 的流程处理。

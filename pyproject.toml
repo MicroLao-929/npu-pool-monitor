@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "npu-pool"
+version = "0.2.0"
+description = "Local Ascend NPU selection, observation, reservation queue and dashboard service"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+npu-pool = "npu_pool.client.cli:main"
+npu-pool-server = "npu_pool.server.main:main"
+npu-pool-machine = "npu_pool.tools.machine_cli:main"
+npu-pool-ctl = "npu_pool.tools.service_ctl:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
