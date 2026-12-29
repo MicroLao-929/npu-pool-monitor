@@ -109,7 +109,10 @@ def cmd_add(args):
     if not ssh_user or not container:
         print("ssh user and container are required", file=sys.stderr)
         return 2
-    workdir = args.workdir or input(f"workdir for {arch} (leave empty if already configured): ").strip()
+    workdir = args.workdir
+    if workdir is None:
+        # Reuse the configured arch workdir; only prompt when this arch has none yet.
+        workdir = "" if registry.workdir_for(arch) else input(f"workdir for {arch}: ").strip()
     if workdir:
         settings.setdefault("arch_profiles", {}).setdefault(arch, {})["workdir"] = workdir
         registry.save_settings(settings)
