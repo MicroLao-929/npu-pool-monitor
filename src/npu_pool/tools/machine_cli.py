@@ -111,8 +111,14 @@ def cmd_add(args):
         return 2
     workdir = args.workdir
     if workdir is None:
-        # Reuse the configured arch workdir; only prompt when this arch has none yet.
-        workdir = "" if registry.workdir_for(arch) else input(f"workdir for {arch}: ").strip()
+        # The user (via the Agent) must choose the shared user directory; never bake
+        # a personal username into the repo. Interactive callers may accept the default.
+        existing = registry.workdir_for(arch)
+        if sys.stdin.isatty():
+            prompt = f"user workdir for {arch}" + (f" [{existing}]" if existing else "") + ": "
+            workdir = input(prompt).strip() or (existing or "")
+        else:
+            workdir = existing or ""
     if workdir:
         settings.setdefault("arch_profiles", {}).setdefault(arch, {})["workdir"] = workdir
         registry.save_settings(settings)
@@ -166,7 +172,7 @@ def main(argv=None):
     p = sub.add_parser("add")
     p.add_argument("--host"); p.add_argument("--arch"); p.add_argument("--ssh-user")
     p.add_argument("--ssh-port", type=int, default=22); p.add_argument("--jump", default=None)
-    p.add_argument("--container"); p.add_argument("--workdir"); p.add_argument("--notes")
+    p.add_argument("--container"); p.add_argument("--workdir", help="user-chosen shared dir; ask the user, do not hardcode a username"); p.add_argument("--notes")
     p.add_argument("--preferred", action="store_true"); p.add_argument("--last-resort", action="store_true")
     p.add_argument("--disabled", action="store_true"); p.add_argument("--update", action="store_true")
     p.add_argument("--password-stdin", action="store_true"); p.add_argument("--no-verify", action="store_true")

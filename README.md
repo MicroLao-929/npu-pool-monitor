@@ -40,10 +40,12 @@ python -m npu_pool.tools.service_ctl start
 # open http://127.0.0.1:18868/
 ```
 
-Agent-guided onboarding: an Agent runs `machine_cli list`, asks the user for missing
-values (host, SSH user/port, key/password, optional jump host, NPU generation
+A single-operator Agent guides onboarding: it runs `machine_cli list`, asks the user for
+missing values (host, SSH user/port, key/password, optional jump host, NPU generation
 A5/A3/auto, container name, workdir), calls `machine_cli add/verify`, and reports
-blockers. Passwords can be supplied via `--password-stdin` (stdin only) and are kept
+blockers. **The workdir is the user's chosen shared directory; the Agent must prompt
+the user and pass it with `--workdir` — never infer or hardcode a personal username in
+the repository.** Passwords can be supplied via `--password-stdin` (stdin only) and are kept
 in the local state dir; never put them in command arguments, logs or the repo.
 
 ## Client

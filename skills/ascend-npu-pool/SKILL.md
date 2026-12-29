@@ -153,6 +153,8 @@ $pool = '<repo>\scripts\observe_ascend_pool.ps1'
 - Ubuntu 基底的镜像 `.bashrc` 对非交互 shell 提前 return，`source` 不生效，需把 node/npm/claude 软链到 `/usr/local/bin`（见 CONTAINER-SPEC 第 5 节）。
 ## 新机器准入（用户给出 IP + 密码后）
 
+**用户目录必须由用户选择**：接入新机器或首次配置某个架构的共享目录时，Agent 必须先询问用户“这台机器共享盘上使用哪个用户目录”（例如 `/mnt/share/<用户确认的目录名>`），再把确认值通过 `--workdir` 传给 `machine_cli add`（只保存在本机 `.npu-pool/settings.json`）。不得从仓库、模板、历史命令或旧配置中猜测/复制用户名，也不得在仓库中写死真实用户目录；仓库内只允许 `/mnt/share/<user>` 这类占位符。共享盘不存在或用户未选择时停下报告，不创建目录/容器。
+
 密码只用于本次 SSH 登录，不写入任何文件、命令参数、报告、日志或持久环境变量。任一步失败就停下并报告实际命令、退出状态和原因。
 
 1. 以 `root` 登录，先确认 `/mnt/share/<user>` 存在；不存在立即结束，不改 SSH 和 Docker 配置。
