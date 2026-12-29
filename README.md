@@ -1,0 +1,82 @@
+# NPU Pool
+
+Local Ascend NPU selection / observation / reservation queue / dashboard service.
+The repository contains **code only**; machine IPs, SSH users, passwords, container
+names, private workdirs and all runtime state live in a **local state directory**
+that is never tracked by git.
+
+## Layout
+
+- `src/npu_pool/common/` – state dir, machine registry/settings, arch map, npu-smi parser, SSH argv, redaction
+- `src/npu_pool/server/` – service loop, HTTP API, admission/ranking, queue, HCCL probes, dashboard renderer
+- `src/npu_pool/server/web/dashboard.html` – self-contained dashboard template (A5/A3 tabs, presets, queue panels)
+- `src/npu_pool/client/` – thin HTTP CLI (`python -m npu_pool.client.cli`)
+- `src/npu_pool/node/agent.py` – standalone stdlib script streamed to hosts over SSH
+- `src/npu_pool/tools/` – `machine_cli.py`, `service_ctl.py`, migration tool
+- `bin/`, `skills/`, `integrations/`, `docs/`, `examples/`, `schemas/`, `tests/`
+
+Dependency direction: `client -> common`; `server -> common`; `tools -> common`; `node` depends on the standard library only and is sent over SSH stdin.
+
+## State directory
+
+`NPU_POOL_STATE_DIR`, else Windows `%LOCALAPPDATA%\npu-pool`, else `$XDG_STATE_HOME/npu-pool`.
+Keep this directory outside the git checkout; it contains:
+
+`machines.json`, `settings.json`, `config.json`, `clusters.json`, `latest.json`,
+`observations.sqlite3`, `logs/`, `results/`, `service.json`, `service.lock`,
+`api.token`, `known_hosts`, and the generated offline `NPU机器池.html`.
+
+See `examples/machines.example.json` / `examples/settings.example.json` for schemas.
+Never commit real IPs, usernames, passwords, container names, or `*.local.json` files.
+
+## Quick start
+
+```powershell
+$env:PYTHONPATH = "<repo>\src"
+python -m npu_pool.tools.machine_cli list
+python -m npu_pool.tools.machine_cli add --host <ip> --arch A5 --ssh-user <user> --container <name> --workdir /mnt/share/<user> --no-verify
+python -m npu_pool.tools.service_ctl start
+# open http://127.0.0.1:18868/
+```
+
+Agent-guided onboarding: an Agent runs `machine_cli list`, asks the user for missing
+values (host, SSH user/port, key/password, optional jump host, NPU generation
+A5/A3/auto, container name, workdir), calls `machine_cli add/verify`, and reports
+blockers. Passwords can be supplied via `--password-stdin` (stdin only) and are kept
+in the local state dir; never put them in command arguments, logs or the repo.
+
+## Client
+
+```powershell
+# default arch is A5; pass -Arch A3 for A3 machines
+bin\npu-pool.ps1 -Select
+bin\npu-pool.ps1 -Arch A3 -Select
+bin\npu-pool.ps1 -Count 2 -ExpectedMinutes 60
+bin\npu-pool.ps1 -Pick "192.0.2.10,192.0.2.11" -ExpectedMinutes 60
+bin\npu-pool.ps1 -ExpectedMinutes 60 -Wait -Run @('bash','/mnt/share/<user>/run.sh')
+bin\npu-pool.ps1 -Queue
+```
+
+`-ExpectedMinutes` is mandatory for `-Run`/`-Reserve`; `-Wait -Run` submits a persistent
+reservation and follows logs. A5 tasks default to model `Ascend950DT`, A3 to `Ascend910`.
+
+## Single instance
+
+The server takes an OS-level exclusive lock `<state>/service.lock` before binding the
+port, opening the queue DB, or starting the sampler. Starting again is idempotent
+(`already running`). A different state directory on the same port fails with a clear
+port-owner error and never kills or overwrites another instance. Stale locks from a
+crashed process are released automatically by the OS.
+
+## Tests
+
+```sh
+PYTHONPATH=src python -m unittest discover -s tests -v
+```
+
+## Security
+
+- Service listens on 127.0.0.1 only; POST endpoints enforce loopback + CSRF/content-type checks and reservations require the local `api.token`.
+- `GET /api/machines` never returns passwords or identity keys.
+- The default state directory is outside git; `.gitignore` also excludes legacy/runtime files.
+- This is a single-operator local tool, not a multi-tenant remote service.
