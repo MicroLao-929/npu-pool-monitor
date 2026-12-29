@@ -35,7 +35,7 @@ Never commit real IPs, usernames, passwords, container names, or `*.local.json` 
 ```powershell
 $env:PYTHONPATH = "<repo>\src"
 python -m npu_pool.tools.machine_cli list
-python -m npu_pool.tools.machine_cli add --host <ip> --arch A5 --ssh-user <user> --container <name> --workdir /mnt/share/<user> --no-verify
+python -m npu_pool.tools.machine_cli add --host <ip> --arch A5 --ssh-user <user> --workdir /mnt/share/<user>
 python -m npu_pool.tools.service_ctl start
 # open http://127.0.0.1:18868/
 ```
@@ -47,6 +47,14 @@ blockers. **The workdir is the user's chosen shared directory; the Agent must pr
 the user and pass it with `--workdir` — never infer or hardcode a personal username in
 the repository.** Passwords can be supplied via `--password-stdin` (stdin only) and are kept
 in the local state dir; never put them in command arguments, logs or the repo.
+
+By default `add` creates a container named `vllm-ascend-latest1313`: it picks the
+newest local image matching `vllm-ascend`/`vllm_ascend` for the machine's generation
+(A5/A3, by `CreatedAt`); if none, it picks the newest matching archive (by mtime) from
+`/mnt/share` top level or `/mnt/share/images`, runs `docker load`, and creates the
+container with the standard docker-run specification. Existing same-name containers
+are reused or started, never recreated. Override with `--container`; skip with
+`--no-create` / `--no-verify`.
 
 ## Client
 

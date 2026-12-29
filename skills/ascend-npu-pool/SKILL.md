@@ -159,11 +159,9 @@ $pool = '<repo>\scripts\observe_ascend_pool.ps1'
 
 1. 以 `root` 登录，先确认 `/mnt/share/<user>` 存在；不存在立即结束，不改 SSH 和 Docker 配置。
 2. 确认 `/root/.ssh/authorized_keys` 含项目公钥（`ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM3sOhG6ZWcQOBW6oQreecMNbFBWmO9uLgknDhyv0q7E china\<user>@AM2209011136MLV`），只在缺失时追加，`.ssh` 保持 `700`、`authorized_keys` 保持 `600`。
-3. 检查已有镜像与容器：`<container>` 已存在就不删不重建，先核对镜像、状态与挂载；不符合要求就停下报告冲突。
-4. 没有目标镜像时在 `/mnt/share/images` 找归档 `docker load`，确认镜像 ID `<image-id>` 可用；还没找到就停下，不换别的镜像。
-5. 用 `D:\workspace\megakernel\AGENTS.md`「新机器接入」里的固定 `docker run` 创建容器（8 个 `davinci` 设备、`--net=host`、`--privileged`、`--shm-size=500g`、挂载 `/mnt`、`/data`、Ascend 驱动与 `npu-smi`）。
-6. 以 `/mnt/share/<user>` 为工作目录进容器，`~/.bashrc` 缺 `source /mnt/share/<user>/set_env.sh` 时追加。
-7. `source ~/.bashrc` 后验证 `npm`、`claude` 都可用且退出码为 0；两项都过才算接入完成。
+3. `machine_cli add` 默认容器名 `vllm-ascend-latest1313`，并自动确保容器：先在本地镜像中取 repository/tag 匹配 `vllm-ascend` 或 `vllm_ascend` 的最新镜像（按 `CreatedAt`，按 A5/A3 排除显式标注另一代际的 tag）；本地没有时只在 `/mnt/share` 顶层和 `/mnt/share/images` 中按 mtime 取最新的匹配归档并 `docker load`；随后按 `docs/CONTAINER-SPEC.md` 的固定 `docker run` 创建。已有同名容器不删除不重建（running 复用，created/exited 启动）；找不到镜像/归档或共享目录不存在就停止报告。可用 `--container` 覆盖容器名，`--no-create`/`--no-verify` 跳过自动创建。
+4. 以 `/mnt/share/<user>` 为工作目录进容器，`~/.bashrc` 缺 `source /mnt/share/<user>/set_env.sh` 时追加（见 CONTAINER-SPEC 第 5 节）。
+5. `source ~/.bashrc` 后验证 `npm`、`claude` 都可用且退出码为 0；两项都过才算接入完成。
 
 ## 凭据失效时补公钥（密码登录一次）
 

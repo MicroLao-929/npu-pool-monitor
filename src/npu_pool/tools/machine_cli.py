@@ -13,6 +13,7 @@ from ..common import registry
 from ..common.arch import ARCH_MODELS, DEFAULT_ARCH, model_arch
 from ..common.ssh import ssh_command
 from ..common.state import atomic_write, file_path, read_json, state_dir
+from .container_provision import DEFAULT_CONTAINER, ensure_latest_container
 
 
 def _secrets_path():
@@ -105,7 +106,12 @@ def cmd_add(args):
     ssh_user = args.ssh_user or input("ssh user: ").strip()
     ssh_port = args.ssh_port or 22
     jump = args.jump if args.jump is not None else (input("jump host user@host (empty for none): ").strip() or None)
-    container = args.container or input("container name: ").strip()
+    container = args.container
+    if not container:
+        if sys.stdin.isatty():
+            container = input(f"container name [{DEFAULT_CONTAINER}]: ").strip() or DEFAULT_CONTAINER
+        else:
+            container = DEFAULT_CONTAINER
     if not ssh_user or not container:
         print("ssh user and container are required", file=sys.stderr)
         return 2
@@ -145,6 +151,13 @@ def cmd_add(args):
     registry.save_machines(machines)
     print(f"saved machine {host} ({arch}) enabled={not args.disabled}")
     if not args.no_verify:
+        if not args.no_create:
+            try:
+                result = ensure_latest_container(host, machines[host])
+            except Exception as exc:
+                print(f"container setup failed: {exc}", file=sys.stderr)
+                return 1
+            print("container setup: " + json.dumps(result, ensure_ascii=False))
         return cmd_verify(args)
     return 0
 
@@ -175,7 +188,9 @@ def main(argv=None):
     p.add_argument("--container"); p.add_argument("--workdir", help="user-chosen shared dir; ask the user, do not hardcode a username"); p.add_argument("--notes")
     p.add_argument("--preferred", action="store_true"); p.add_argument("--last-resort", action="store_true")
     p.add_argument("--disabled", action="store_true"); p.add_argument("--update", action="store_true")
-    p.add_argument("--password-stdin", action="store_true"); p.add_argument("--no-verify", action="store_true")
+    p.add_argument("--password-stdin", action="store_true")
+    p.add_argument("--no-create", action="store_true", help="do not auto-select image/create container; still verify")
+    p.add_argument("--no-verify", action="store_true", help="save machine only; skip image/container setup and SSH verification")
     p.set_defaults(func=cmd_add)
     p = sub.add_parser("verify")
     p.add_argument("host"); p.set_defaults(func=cmd_verify)
