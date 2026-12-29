@@ -20,8 +20,8 @@ tools/machine_cli ──► common/registry + ssh ──► node/agent.py (onboa
 
 ## State directory
 
-Default `%LOCALAPPDATA%\npu-pool` on Windows or `$XDG_STATE_HOME/npu-pool` on POSIX;
-override with `NPU_POOL_STATE_DIR`. Nothing in it is tracked by git.
+Default `<repo>/.npu-pool`; override with `NPU_POOL_STATE_DIR`. The directory is listed
+in `.gitignore` and nothing in it is tracked by git.
 
 `machines.json` stores host, arch, SSH user/port/jump/identity reference, container,
 enabled/preferred/last_resort flags. `settings.json` stores arch workdir/models,

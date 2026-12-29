@@ -19,8 +19,9 @@ Dependency direction: `client -> common`; `server -> common`; `tools -> common`;
 
 ## State directory
 
-`NPU_POOL_STATE_DIR`, else Windows `%LOCALAPPDATA%\npu-pool`, else `$XDG_STATE_HOME/npu-pool`.
-Keep this directory outside the git checkout; it contains:
+Default: `<repo>/.npu-pool` (override with `NPU_POOL_STATE_DIR`).
+This runtime directory lives inside the repository checkout but is listed in `.gitignore`
+and must never be committed. It contains:
 
 `machines.json`, `settings.json`, `config.json`, `clusters.json`, `latest.json`,
 `observations.sqlite3`, `logs/`, `results/`, `service.json`, `service.lock`,
@@ -78,5 +79,5 @@ PYTHONPATH=src python -m unittest discover -s tests -v
 
 - Service listens on 127.0.0.1 only; POST endpoints enforce loopback + CSRF/content-type checks and reservations require the local `api.token`.
 - `GET /api/machines` never returns passwords or identity keys.
-- The default state directory is outside git; `.gitignore` also excludes legacy/runtime files.
+- The runtime directory is `<repo>/.npu-pool`; `.gitignore` excludes it and legacy/runtime files.
 - This is a single-operator local tool, not a multi-tenant remote service.

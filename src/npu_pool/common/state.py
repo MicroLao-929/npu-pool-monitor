@@ -14,11 +14,7 @@ def state_dir():
     override = os.environ.get("NPU_POOL_STATE_DIR")
     if override:
         return Path(override).expanduser().resolve()
-    if os.name == "nt":
-        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-        return Path(base) / "npu-pool"
-    base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(base) / "npu-pool"
+    return repo_root() / ".npu-pool"
 
 
 def ensure_state():

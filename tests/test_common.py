@@ -30,6 +30,15 @@ class StateRegistryTests(unittest.TestCase):
         write_json(self.root / "x.json", {"a": 1})
         self.assertEqual(read_json(self.root / "x.json"), {"a": 1})
 
+    def test_default_state_dir_is_repo_local(self):
+        old = os.environ.pop("NPU_POOL_STATE_DIR", None)
+        try:
+            repo = pathlib.Path(__file__).resolve().parents[1]
+            self.assertEqual(state_dir(), repo / ".npu-pool")
+        finally:
+            if old is not None:
+                os.environ["NPU_POOL_STATE_DIR"] = old
+
     def test_machines_and_settings(self):
         write_json(self.root / "settings.json", {
             "default_arch": "A5", "service": {"port": 19999},
@@ -88,7 +97,7 @@ class RepoHygieneTests(unittest.TestCase):
         ip = re.compile(r"\b(?:10|141|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}\b")
         allow = {"192.0.2.10", "192.0.2.11", "192.0.2.1"}
         for path in root.rglob("*"):
-            if not path.is_file() or ".git" in path.parts or "__pycache__" in path.parts:
+            if not path.is_file() or ".git" in path.parts or "__pycache__" in path.parts or ".npu-pool" in path.parts:
                 continue
             if path.name in forbidden_dirs:
                 self.fail(f"runtime state file present in repo: {path}")
@@ -98,6 +107,11 @@ class RepoHygieneTests(unittest.TestCase):
                 self.assertNotIn("vllm-" + "ascend1103", text, str(path))
                 for match in ip.findall(text):
                     self.assertIn(match, allow, f"private IP {match} in {path}")
+
+    def test_runtime_state_dir_is_gitignored(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        entries = (root / ".gitignore").read_text(encoding="utf-8").splitlines()
+        self.assertIn(".npu-pool/", [line.strip() for line in entries])
 
 
 if __name__ == "__main__":
