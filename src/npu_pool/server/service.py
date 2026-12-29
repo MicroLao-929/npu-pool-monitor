@@ -589,7 +589,7 @@ def report(db, tick, rows):
 def forecast_conflicts(snapshot, minutes):
     if minutes is None:
         return None, {}
-    from ascend_npu_risk import HISTORY_DAYS, forecast
+    from .risk import HISTORY_DAYS, forecast
     details = dict(expected_minutes=minutes, history_days=HISTORY_DAYS)
     try:
         return details, forecast(DB, snapshot["generation"], PERIOD, snapshot["rows"], minutes)

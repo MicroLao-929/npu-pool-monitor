@@ -1139,7 +1139,7 @@ class ReservationManager:
     def _run(self, host, payload, log, cancel):
         if self.runner is not None:
             return self.runner(host, payload, log, cancel)
-        import ascend_npu_pool as pool
+        from . import core as pool
         return pool.remote(host, "run", payload, live=True, log=log, cancel_event=cancel)
 
     def status(self, reservation_id):
