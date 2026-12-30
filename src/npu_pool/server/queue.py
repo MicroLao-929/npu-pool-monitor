@@ -15,6 +15,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
+from . import dynamic
 from ..common.arch import ARCH_MODELS, DEFAULT_ARCH, model_arch
 from ..common import registry
 from ..common.state import state_dir
@@ -148,6 +149,9 @@ def initialize(db):
                       ("hist_floor_minutes", "REAL")):
         if name not in columns:
             db.execute(f"ALTER TABLE reservations ADD COLUMN {name} {ddl}")
+    for name in ("explicit_retry", "dynamic_grant"):
+        if name not in columns:
+            db.execute(f"ALTER TABLE reservations ADD COLUMN {name} INTEGER NOT NULL DEFAULT 0")
     if "queue_revision" not in columns:
         db.execute("ALTER TABLE reservations ADD COLUMN queue_revision INTEGER NOT NULL DEFAULT 1")
     db.executescript("""
@@ -502,7 +506,8 @@ RES_COLUMNS = ("id", "status", "project", "task_key", "program", "argv_redacted"
                "expires_at", "admitted_at", "started_at", "finished_at", "assigned_host",
                "last_exit_code", "last_outcome", "wait_reason", "log_path", "result_path",
                "retry_on_conflict", "retry_on_failure", "avoid_hosts_json", "stop_at_epoch",
-               "model", "preferred_host", "penalty_multiplier", "hist_floor_minutes", "queue_revision")
+               "model", "preferred_host", "penalty_multiplier", "hist_floor_minutes", "queue_revision",
+               "explicit_retry", "dynamic_grant")
 RES_SELECT = ",".join(RES_COLUMNS)
 
 
@@ -711,6 +716,8 @@ class ReservationManager:
                   0, now, now, expires, payload.get("stop_at_epoch"),
                   "等待窗口", int(dur["short_tier_revoked"]), dur["penalty_multiplier"],
                   dur["hist_floor_minutes"]))
+            if payload.get("retry_on_conflict") is True:
+                db.execute("UPDATE reservations SET explicit_retry=1 WHERE id=?", (rid,))
             db.commit()
             item = self.get(rid, db=db)
             item["existing"] = False
@@ -835,7 +842,7 @@ class ReservationManager:
         if not queue.get("enabled", True):
             return False
         snapshot = self._snapshot or self.get_snapshot()
-        if not snapshot or not snapshot.get("rows"):
+        if not snapshot or not snapshot.get("rows") or not dynamic.fresh(snapshot, time.time()):
             return False
         with contextlib.closing(self._connect()) as db:
             now = time.time()
@@ -919,6 +926,7 @@ class ReservationManager:
                 idle = (rows.get(host) or {}).get("external_idle_s", 0) or 0
                 if req_idle - idle <= eta:
                     starve.setdefault(host, item["id"])
+        earlier = []
         for item in queued:
             if total_active >= int(queue.get("max_concurrent_total", 4)):
                 break
@@ -935,23 +943,35 @@ class ReservationManager:
             exclude = json.loads(item["exclude_hosts_json"] or "[]")
             candidates = [h for h in hosts if h not in exclude and h not in reserved
                           and (h not in starve or starve[h] == item["id"])]
+            used_dynamic = False
+            if not dynamic.fresh(snapshot, time.time()):
+                break
+            if not candidates:
+                blocked = set(reserved) | {h for h, owner in starve.items() if owner != item["id"]}
+                candidates = dynamic.relax(snapshot, config, item, admission, now, blocked, earlier)
+                used_dynamic = bool(candidates)
             non_avoid = [h for h in candidates if h not in avoid]
             hosts = non_avoid or candidates
             if not hosts:
+                earlier.append(item)
                 reason = self._wait_reason(admission, snapshot, item, now)
                 db.execute("UPDATE reservations SET updated_at=?, wait_reason=? WHERE id=?",
                            (now, reason, item["id"]))
                 continue
             host = hosts[0]
             cur = db.execute("UPDATE reservations SET status='admitted', assigned_host=?, admitted_at=?, "
-                             "updated_at=?, wait_reason='window found' WHERE id=? AND status='queued' "
+                             "updated_at=?, dynamic_grant=?, wait_reason=? WHERE id=? AND status='queued' "
                              "AND queue_revision=? AND attempts=?",
-                             (host, now, now, item["id"], item["queue_revision"], item["attempts"]))
+                             (host, now, now, int(used_dynamic),
+                              "dynamic: retryable, low load" if used_dynamic else "window found",
+                              item["id"], item["queue_revision"], item["attempts"]))
             if cur.rowcount:
                 reserved[host] = item["id"]
                 db.commit()
                 with self._lock:
                     self._reserved_hosts[host] = item["id"]
+                if used_dynamic:
+                    admission = dict(admission, admitted=candidates, action="apply", dynamic_grant=True)
                 self._submit_worker(item, admission, host)
                 total_active += 1
                 per_project[item["project"]] = per_project.get(item["project"], 0) + 1
@@ -978,6 +998,18 @@ class ReservationManager:
                                   only=item.get("only_host"),
                                   exclude=json.loads(item.get("exclude_hosts_json") or "[]"), arch=arch)
         return admission
+
+    def preview_retryable(self, snapshot, config, admission, arch, only, exclude, maximum, now):
+        """Advisory preview only. The scheduler repeats the decision under its locks."""
+        if not dynamic.fresh(snapshot, now) or maximum < 2:
+            return []
+        item = dict(model=ARCH_MODELS[arch], only_host=only, exclude_hosts_json=json.dumps(exclude),
+                    explicit_retry=True, retry_on_conflict=True, max_attempts=maximum,
+                    effective_minutes=admission["expected_minutes"])
+        with contextlib.closing(self._connect()) as db:
+            earlier = [dict(model=m,only_host=h,exclude_hosts_json=x) for m,h,x in db.execute(
+                "SELECT model,only_host,exclude_hosts_json FROM reservations WHERE status='queued'")]
+        return dynamic.relax(snapshot,config,item,admission,now,self.reserved_hosts(),earlier)
 
     def reserved_hosts(self):
         with self._lock:

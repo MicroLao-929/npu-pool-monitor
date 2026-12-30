@@ -28,6 +28,7 @@ import zlib
 from .dashboard import render
 from . import hccl as hccl_mod
 from . import queue as queue_mod
+from . import dynamic
 from .core import (ARCH_MODELS, DEFAULT_ARCH, MODEL, PREFERRED, SOURCE,
                              STARTABLE_CONTAINERS, atomic_write, fits, idle_host,
                              load_host_arch, load_inventory, model_arch, remote, row_arch)
@@ -83,7 +84,7 @@ def pack(value):
 
 def load_config():
     """Runtime policy: internal idle floor, blacklist, risk preset and admission sections."""
-    config = dict(DEFAULT_CONFIG, blacklist=[], preset=DEFAULT_PRESET, host_presets={},
+    config = dict(DEFAULT_CONFIG, dynamic_admission=True, blacklist=[], preset=DEFAULT_PRESET, host_presets={},
                   admission=dict(ADMISSION_DEFAULTS),
                   enforcement=dict(queue_mod.ENFORCEMENT_DEFAULTS),
                   queue=dict(queue_mod.QUEUE_DEFAULTS))
@@ -93,6 +94,7 @@ def load_config():
         return config
     if not isinstance(raw, dict):
         return config
+    config["dynamic_admission"] = raw.get("dynamic_admission", True) is True
     value = raw.get("min_external_idle_s")
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         config["min_external_idle_s"] = int(min(max(value, 0), MAX_IDLE_SECONDS))
@@ -877,7 +879,7 @@ class Handler(BaseHTTPRequestHandler):
         snapshot, html = self.server.published
         if route == "/health":
             self.reply(200, "application/json", pack(dict(self.server.identity,
-                       generation=snapshot.get("generation"), sample_interval_s=PERIOD, cancel_if_queued=1)))
+                       generation=snapshot.get("generation"), sample_interval_s=PERIOD, cancel_if_queued=1, dynamic_admission_version=1)))
         elif route == "/api/admit":
             if not snapshot:
                 self.reply(503, "text/plain", "正在获取首次采样".encode())
@@ -921,6 +923,26 @@ class Handler(BaseHTTPRequestHandler):
             view = dict(snapshot, eligible=ordered)
             result = evaluate_admission(view, effective, risk=risk, policy=policy,
                                         only=only, exclude=exclude, arch=arch)
+            manager = getattr(self.server, "manager", None)
+            if manager:
+                held = manager.reserved_hosts()
+                result["admitted"] = [h for h in result["admitted"] if h not in held]
+            result["dynamic_grant"] = False
+            if not dynamic.fresh(snapshot, time.time()):
+                result["admitted"] = []
+                result["stale"] = True
+            elif (manager and expected and not result["admitted"] and
+                  query.get("retry_on_conflict")==["1"]):
+                try:
+                    maximum = int(query.get("max_attempts",[policy["queue"]["default_max_attempts"]])[0])
+                except (TypeError,ValueError):
+                    maximum = 1
+                extra = manager.preview_retryable(snapshot,policy,result,arch,only,exclude,maximum,time.time())
+                if extra:
+                    result.update(dynamic_grant=True, admitted=extra)
+                    for host in extra:
+                        result["deferred"].pop(host,None)
+            result["action"] = "apply" if result["admitted"] else "wait"
             if duration is not None:
                 result["duration"] = duration
             if forecast is not None:
@@ -1270,7 +1292,11 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"{}")
             config = load_config()
             if route == "/api/config":
-                value = body.get("min_external_idle_s")
+                if "dynamic_admission" in body:
+                    if type(body["dynamic_admission"]) is not bool:
+                        raise ValueError("dynamic_admission must be boolean")
+                    config["dynamic_admission"] = body["dynamic_admission"]
+                value = body.get("min_external_idle_s",config["min_external_idle_s"] if "dynamic_admission" in body else None)
                 if not isinstance(value, (int, float)) or isinstance(value, bool):
                     raise ValueError("min_external_idle_s must be a number")
                 config["min_external_idle_s"] = int(min(max(value, 0), MAX_IDLE_SECONDS))
@@ -1375,6 +1401,13 @@ class LocalServer(ThreadingHTTPServer):
 
 
 def publish_snapshot(http, snapshot):
+    manager = getattr(http, "manager", None)
+    try:
+        reserved = manager.reserved_hosts() if manager else ()
+        snapshot["dynamic"] = dynamic.observe(snapshot, http.published[0].get("dynamic"),time.time(),reserved)
+    except (sqlite3.Error, ValueError, KeyError, TypeError, OSError):
+        LOG.exception("Cannot determine load, keeping standard admission")
+        snapshot["dynamic"] = {}
     http.published = (snapshot, http.published[1])
     try:
         atomic_write(LATEST, pack(snapshot))

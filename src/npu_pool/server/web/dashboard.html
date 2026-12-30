@@ -50,6 +50,8 @@ tbody tr.pooled.selected td{background:#e4f0ea}
   <button type="button" data-preset="moderate" aria-pressed="true">一般</button>
   <button type="button" data-preset="aggressive" aria-pressed="false">激进</button>
   <button type="button" id="presetSave">应用</button>
+  <label><input type="checkbox" id="dynamicGate"> 全池动态准入</label>
+  <span id="dynamicHint" class="hint" role="status"></span>
   <span id="presetHint" class="hint" role="status">当前：一般</span>
   <span id="cfgMsg" class="hint" role="status"></span>
   <span class="hint">拉黑的主机不再被选中，观测照常。</span>
@@ -162,7 +164,18 @@ function archModelOf(host){
     const row=rowOf(host);
     return row?.arch_model || archModels[archOfHost(host)] || report?.model || 'Ascend950DT';
 }
+function renderGate(){
+    const info=report?.dynamic?.[currentArch], box=byId("dynamicGate");
+    if(!box)return;
+    box.disabled=fileMode;
+    box.checked=report?.config?.dynamic_admission===true;
+    const mode=info?.relaxed?"低负载，可重试任务可放宽":"常规准入";
+    const why={disabled:'开关已关闭',stale:'快照过期',insufficient:'空闲不足',hold:'保持上一模式',available:'持续空闲',settling:'等待连续空闲'};
+    byId("dynamicHint").textContent=info?
+      currentArch+" · "+mode+" · "+info.free+" 台 · "+(why[info.reason]||info.reason)+" "+Math.round(info.seconds)+" 秒":"常规准入";
+}
 function renderArchTabs(){
+    renderGate();
     const counts={A5:0,A3:0};
     for(const h of hosts){const a=archOfHost(h); if(a in counts) counts[a]++;}
     for(const name of ['A5','A3']){
@@ -739,7 +752,18 @@ function syncControls(){
 let pendingPreset = null;
 const presetLabels = {conservative:'保守', moderate:'一般', aggressive:'激进'};
 function currentPreset(){ return report?.preset || 'moderate'; }
+byId('dynamicGate').addEventListener('change',async function(){
+    const next=this.checked;
+    this.disabled=true;
+    try{
+        const cfg=await postJSON('/api/config',{dynamic_admission:next});
+        report.config=cfg;
+        byId('cfgMsg').textContent="全池动态准入已"+(next?"开启":"关闭")+"，下次采样更新";
+    }catch(error){byId('cfgMsg').textContent=String(error)}
+    renderGate();
+});
 function renderPreset(){
+    renderGate();
     const active = pendingPreset || currentPreset();
     for(const name of Object.keys(presetLabels)){
         const button = document.querySelector('button[data-preset="'+name+'"]');
