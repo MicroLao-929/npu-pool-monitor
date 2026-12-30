@@ -23,6 +23,10 @@
     [string]$ReservationStatus,
     [string]$ReservationLogs,
     [string]$ReservationCancel,
+    [string]$CancelIfQueued,
+    [string]$RequestId,
+    [int]$ExpectedAttempts = -1,
+    [int]$QueueRevision,
     [int]$Tail = 200,
     [string]$TaskKey,
     [int]$MaxAttempts,
@@ -59,6 +63,12 @@ if ($Follow) { $options += '--follow' }
 if ($Queue) { $options += '--queue' }
 if ($ReservationStatus) { $options += @('--reservation-status', $ReservationStatus) }
 if ($ReservationLogs) { $options += @('--reservation-logs', $ReservationLogs) }
+if ($CancelIfQueued) {
+    if ($ReservationCancel -or !$RequestId -or !$Project -or !$TaskKey -or $ExpectedAttempts -lt 0 -or $QueueRevision -lt 1) {
+        throw "CancelIfQueued requires request ID, project, task key, expected attempts and queue revision"
+    }
+    $options += @('--cancel-if-queued',$CancelIfQueued,'--request-id',$RequestId,'--expected-attempts',"$ExpectedAttempts",'--queue-revision',"$QueueRevision")
+}
 if ($ReservationCancel) { $options += @('--reservation-cancel', $ReservationCancel) }
 if ($PSBoundParameters.ContainsKey('Tail')) { $options += @('--tail', $Tail) }
 if ($TaskKey) { $options += @('--task-key', $TaskKey) }

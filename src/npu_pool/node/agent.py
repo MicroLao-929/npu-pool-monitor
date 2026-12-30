@@ -632,6 +632,14 @@ def run_reserved(d, use_cache=False):
         for sig in (signal.SIGTERM,signal.SIGHUP,signal.SIGINT):signal.signal(sig,request_stop)
         print(f"NPU_POOL_HOST={d['host']} container={CONTAINER}",flush=True)
         env = ['-e', 'NPU_POOL_HOST=' + d['host'], '-e', 'NPU_POOL_TOKEN=' + token]
+        # Unavailable image identity disables downstream cache reuse, never admission.
+        try:
+            ident = subprocess.check_output(["docker","inspect","--type","container",
+                "--format","{{.Image}}",CONTAINER],timeout=8,stderr=subprocess.DEVNULL).decode().strip()
+            if re.fullmatch(r"sha256:[0-9a-f]{64}",ident):
+                env.extend(["-e","NPU_POOL_IMAGE_ID="+ident])
+        except (OSError, subprocess.SubprocessError):
+            pass
         for key, value in (('NPU_POOL_RESERVATION_ID', d.get('reservation_id')),
                            ('NPU_POOL_ATTEMPT', d.get('attempt')),
                            ('NPU_POOL_RESUME', d.get('resume')),

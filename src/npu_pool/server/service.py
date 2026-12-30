@@ -877,7 +877,7 @@ class Handler(BaseHTTPRequestHandler):
         snapshot, html = self.server.published
         if route == "/health":
             self.reply(200, "application/json", pack(dict(self.server.identity,
-                       generation=snapshot.get("generation"), sample_interval_s=PERIOD)))
+                       generation=snapshot.get("generation"), sample_interval_s=PERIOD, cancel_if_queued=1)))
         elif route == "/api/admit":
             if not snapshot:
                 self.reply(503, "text/plain", "正在获取首次采样".encode())
@@ -1245,6 +1245,13 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(409, "text/plain", str(exc).encode("utf-8"))
                 except (ValueError, TypeError, OSError, sqlite3.Error) as exc:
                     self.reply(400, "text/plain", str(exc).encode("utf-8"))
+                return
+            if len(parts) == 4 and parts[3] == "cancel-if-queued":
+                try:
+                    result = manager.cancel_if_queued(parts[2], self._body())
+                    self.reply(200, "application/json", pack(result))
+                except (ValueError, TypeError, sqlite3.Error) as exc:
+                    self.reply(409, "text/plain", str(exc).encode("utf-8"))
                 return
             if len(parts) >= 4 and parts[3] == "cancel":
                 try:

@@ -142,6 +142,10 @@ def build_parser():
     p.add_argument("--reservation-status")
     p.add_argument("--reservation-logs")
     p.add_argument("--reservation-cancel")
+    p.add_argument("--cancel-if-queued")
+    p.add_argument("--request-id")
+    p.add_argument("--expected-attempts",type=int)
+    p.add_argument("--queue-revision",type=int)
     p.add_argument("--tail", type=int, default=200)
     p.add_argument("--allow-duplicate", action="store_true")
     p.add_argument("--max-wait-minutes", type=float)
@@ -162,6 +166,26 @@ def main(argv=None):
     if arch not in ("A5", "A3"):
         print("--arch must be A5 or A3", file=sys.stderr)
         return 2
+    if args.cancel_if_queued:
+        import re
+        if not (re.fullmatch(r"res_[a-zA-Z0-9_]+",args.cancel_if_queued) and
+                all((args.project,args.task_key,args.request_id,args.queue_revision)) and
+                args.expected_attempts is not None and args.expected_attempts>=0):
+            print("missing or invalid conditional cancellation arguments",file=sys.stderr)
+            return 2
+        if not (_health() or {}).get("cancel_if_queued"):
+            print("conditional cancellation unavailable",file=sys.stderr)
+            return 2
+        body=dict(request_id=args.request_id,project=args.project,task_key=args.task_key,
+                  attempts=args.expected_attempts,queue_revision=args.queue_revision)
+        try:
+            result=api(f"/api/reservations/{args.cancel_if_queued}/cancel-if-queued",
+                       method="POST",body=body,auth=True)
+        except (RuntimeError, ValueError, OSError) as exc:
+            print(f"conditional cancellation unconfirmed: {exc}",file=sys.stderr)
+            return 2
+        print(json.dumps(result))
+        return 0
     if args.ensure_service:
         try:
             health = ensure_server()

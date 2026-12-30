@@ -148,6 +148,20 @@ def initialize(db):
                       ("hist_floor_minutes", "REAL")):
         if name not in columns:
             db.execute(f"ALTER TABLE reservations ADD COLUMN {name} {ddl}")
+    if "queue_revision" not in columns:
+        db.execute("ALTER TABLE reservations ADD COLUMN queue_revision INTEGER NOT NULL DEFAULT 1")
+    db.executescript("""
+    CREATE TRIGGER IF NOT EXISTS reservation_requeued_v1
+      AFTER UPDATE OF status ON reservations
+      WHEN NEW.status='queued' AND OLD.status!='queued'
+      BEGIN
+        UPDATE reservations SET queue_revision=OLD.queue_revision+1 WHERE id=NEW.id;
+      END;
+    CREATE TABLE IF NOT EXISTS conditional_revocations (
+        request_id TEXT PRIMARY KEY, binding TEXT NOT NULL,
+        receipt TEXT NOT NULL, created REAL NOT NULL
+    );
+    """)
     db.commit()
 
 
@@ -488,7 +502,7 @@ RES_COLUMNS = ("id", "status", "project", "task_key", "program", "argv_redacted"
                "expires_at", "admitted_at", "started_at", "finished_at", "assigned_host",
                "last_exit_code", "last_outcome", "wait_reason", "log_path", "result_path",
                "retry_on_conflict", "retry_on_failure", "avoid_hosts_json", "stop_at_epoch",
-               "model", "preferred_host", "penalty_multiplier", "hist_floor_minutes")
+               "model", "preferred_host", "penalty_multiplier", "hist_floor_minutes", "queue_revision")
 RES_SELECT = ",".join(RES_COLUMNS)
 
 
@@ -736,6 +750,45 @@ class ReservationManager:
         return dict(id=reservation_id, exists=True, text=data.decode("utf-8", errors="replace"),
                     size=size, next_offset=start + len(data))
 
+    def cancel_if_queued(self, reservation_id, payload):
+        """Conditional cancellation never signals a worker, even after a lost response."""
+        fields = {"request_id", "project", "task_key", "attempts", "queue_revision"}
+        if not isinstance(payload, dict) or set(payload) != fields:
+            raise ValueError("exact conditional cancellation arguments required")
+        key = payload["request_id"]
+        if not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9._-]{1,128}", key):
+            raise ValueError("invalid request id")
+        if any(type(payload[f]) is not int or payload[f] < low for f, low in
+               (("attempts", 0), ("queue_revision", 1))):
+            raise ValueError("invalid attempt or queue generation")
+        binding = hashlib.sha256(json.dumps([reservation_id, payload], sort_keys=True).encode()).hexdigest()
+        with contextlib.closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            cached = db.execute("SELECT binding,receipt FROM conditional_revocations WHERE request_id=?",
+                                (key,)).fetchone()
+            if cached:
+                if cached[0] != binding:
+                    raise ValueError("request id reused with different conditions")
+                return json.loads(cached[1])
+            row = self.get(reservation_id, db)
+            if not row or row["project"] != payload["project"] or row["task_key"] != payload["task_key"]:
+                raise ValueError("unknown reservation or ownership mismatch")
+            now = time.time()
+            changed = db.execute("""UPDATE reservations SET status='cancelled',finished_at=?,
+                updated_at=?,wait_reason='withdrawn while queued',argv_json=NULL,resume_argv_json=NULL,
+                revoked=1 WHERE id=? AND status='queued' AND attempts=? AND queue_revision=?
+                AND assigned_host IS NULL AND project=? AND task_key=?
+                AND NOT EXISTS (SELECT 1 FROM runs WHERE reservation_id=? AND ended_at IS NULL)""",
+                (now, now, reservation_id, payload["attempts"], payload["queue_revision"],
+                 payload["project"], payload["task_key"], reservation_id)).rowcount
+            result = dict(request_id=key, id=reservation_id, changed=changed == 1,
+                          status="cancelled" if changed else row["status"],
+                          attempts=row["attempts"], queue_revision=row["queue_revision"])
+            db.execute("INSERT INTO conditional_revocations VALUES (?,?,?,?)",
+                       (key, binding, json.dumps(result), now))
+            db.commit()
+            return result
+
     def cancel(self, reservation_id):
         with contextlib.closing(self._connect()) as db:
             row = db.execute("SELECT status FROM reservations WHERE id=?", (reservation_id,)).fetchone()
@@ -891,8 +944,9 @@ class ReservationManager:
                 continue
             host = hosts[0]
             cur = db.execute("UPDATE reservations SET status='admitted', assigned_host=?, admitted_at=?, "
-                             "updated_at=?, wait_reason='window found' WHERE id=? AND status='queued'",
-                             (host, now, now, item["id"]))
+                             "updated_at=?, wait_reason='window found' WHERE id=? AND status='queued' "
+                             "AND queue_revision=? AND attempts=?",
+                             (host, now, now, item["id"], item["queue_revision"], item["attempts"]))
             if cur.rowcount:
                 reserved[host] = item["id"]
                 db.commit()
