@@ -54,17 +54,17 @@ MIN_EXTERNAL_IDLE_SECONDS = 180
 DEFAULT_CONFIG = {"min_external_idle_s": MIN_EXTERNAL_IDLE_SECONDS, "blacklist": []}
 ADMISSION_DEFAULTS = {
     "short_task_max_minutes": 10.0,
-    "busyness_at_short": 0.55,
-    "busyness_at_long": 0.25,
+    "busyness_at_short": 0.70,
+    "busyness_at_long": 0.45,
     "long_task_ref_minutes": 60.0,
-    "max_conflict_prob": 0.40,
+    "max_conflict_prob": 0.60,
 }
 PRESET_NAMES = ("conservative", "moderate", "aggressive")
-PRESET_LABELS = {"conservative": "保守", "moderate": "一般", "aggressive": "激进"}
+PRESET_LABELS = {"conservative": "保守", "moderate": "中等", "aggressive": "激进"}
 PRESET_DEFAULTS = {
     "conservative": {"max_conflict_prob": 0.20, "busyness_at_short": 0.40, "busyness_at_long": 0.12},
-    "moderate": {"max_conflict_prob": 0.40, "busyness_at_short": 0.55, "busyness_at_long": 0.25},
-    "aggressive": {"max_conflict_prob": 0.60, "busyness_at_short": 0.70, "busyness_at_long": 0.45},
+    "moderate": {"max_conflict_prob": 0.60, "busyness_at_short": 0.70, "busyness_at_long": 0.45},
+    "aggressive": {"max_conflict_prob": 0.85, "busyness_at_short": 0.85, "busyness_at_long": 0.65},
 }
 DEFAULT_PRESET = "moderate"
 MAX_IDLE_SECONDS = 24 * 3600
@@ -399,6 +399,27 @@ def local_fault(rows):
     return reason if LOCAL_FAULT.match(reason) else None
 
 
+def compute_busyness(st, idle_s):
+    """Compute host busyness in [0, 1] with 60% weight on the recent 2h window."""
+    p0, a1, a2 = 0.35, 30.0, 180.0
+    r_2h = (st["ext_2h"] + a1 * p0) / (st["valid_2h"] + a1)
+    r_short = (st["w1e"] + a1 * p0) / (st["w1"] + a1)
+    r_day = (st["w2e"] + a2 * p0) / (st["w2"] + a2)
+    occ = 0.80 * r_2h + 0.20 * r_day
+    lam = (st["w3_arr"] + 0.5 * 0.5) / (st["w3_idle"] + 0.5)
+    arr = 1.0 - math.exp(-0.5 * lam)
+    heat = math.exp(-idle_s / 1800.0)
+    total = 0.60 * r_2h + 0.15 * r_day + 0.15 * arr + 0.10 * heat
+    detail = dict(occ=round(occ, 4), arr=round(arr, 4), heat=round(heat, 4),
+                  r_2h=round(r_2h, 4), r_short=round(r_short, 4), r_day=round(r_day, 4),
+                  arrival_rate_per_h=round(lam, 3),
+                  ext_transitions_24h=st["arrivals"],
+                  ext_busy_rate_2h=round(st["ext_2h"] / st["valid_2h"], 4) if st["valid_2h"] else 0.0,
+                  ext_busy_rate_24h=round(st["ext"] / st["valid"], 4) if st["valid"] else 0.0,
+                  ext_card_rate_2h=round(st["ext_cards_2h"] / (8 * st["valid_2h"]), 4) if st["valid_2h"] else 1.0)
+    return round(total, 4), detail
+
+
 def report(db, tick, rows):
     # The primary key supports a streaming range scan. One pass feeds both the
     # 10-minute history buckets and the busyness inputs; never scan twice.
@@ -489,23 +510,7 @@ def report(db, tick, rows):
                     busy_rate=busy / valid if valid else None,
                     card_rate=cards / (8 * valid) if valid else None)
 
-    def busyness_of(st, idle_s):
-        p0, a1, a2 = 0.35, 30.0, 180.0
-        r_short = (st["w1e"] + a1 * p0) / (st["w1"] + a1)
-        r_day = (st["w2e"] + a2 * p0) / (st["w2"] + a2)
-        occ = 0.65 * r_short + 0.35 * r_day
-        lam = (st["w3_arr"] + 0.5 * 0.5) / (st["w3_idle"] + 0.5)
-        arr = 1.0 - math.exp(-0.5 * lam)
-        heat = math.exp(-idle_s / 1800.0)
-        total = 0.45 * occ + 0.35 * arr + 0.20 * heat
-        detail = dict(occ=round(occ, 4), arr=round(arr, 4), heat=round(heat, 4),
-                      r_short=round(r_short, 4), r_day=round(r_day, 4),
-                      arrival_rate_per_h=round(lam, 3),
-                      ext_transitions_24h=st["arrivals"],
-                      ext_busy_rate_2h=round(st["ext_2h"] / st["valid_2h"], 4) if st["valid_2h"] else 0.0,
-                      ext_busy_rate_24h=round(st["ext"] / st["valid"], 4) if st["valid"] else 0.0,
-                      ext_card_rate_2h=round(st["ext_cards_2h"] / (8 * st["valid_2h"]), 4) if st["valid_2h"] else 1.0)
-        return round(total, 4), detail
+    busyness_of = compute_busyness
 
     config = load_config()
     blacklist = set(config["blacklist"])

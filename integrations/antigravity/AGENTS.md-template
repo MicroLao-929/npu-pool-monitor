@@ -15,7 +15,7 @@
   - `& $pool -ExpectedMinutes 60 -Wait -Run @('bash','/mnt/share/<user>/.../run.sh')` 提交并跟踪到结束；
   - `-Reserve` 立即返回预约 ID；`-Follow` 提交并跟踪；`-Queue` 看队列；`-ReservationStatus` / `-ReservationLogs` / `-ReservationCancel` 管理单个预约。
   - 客户端退出不丢任务，机器空出来后服务自动唤醒续接；预约按提交时的 `arch` 只在对应代际调度。
-- 共享配置只通过看板修改：连续空闲门槛（默认 180 秒，`POST /api/config`）；全局抢断容忍方案（保守/一般/激进，`POST /api/preset`）；**主机表每行的「抢断方案」下拉**可为单台覆盖（跟随全局/保守/一般/激进，单机优先于全局，`POST /api/host-preset`）；主机拉黑/解禁（`POST /api/blacklist`）。不要直接改 `.npu-pool/` 下的文件/数据库；服务用 `<repo>\start-service.bat` 启停，不要另起 `--serve`。超过 30 秒的快照不得用于派发。
+- 共享配置只通过看板修改：连续空闲门槛（默认 180 秒，`POST /api/config`）；全局抢断容忍方案（保守/中等/激进，`POST /api/preset`）；**主机表每行的「抢断方案」下拉**可为单台覆盖（跟随全局/保守/中等/激进，单机优先于全局，`POST /api/host-preset`）；主机拉黑/解禁（`POST /api/blacklist`）。不要直接改 `.npu-pool/` 下的文件/数据库；服务用 `<repo>\start-service.bat` 启停，不要另起 `--serve`。超过 30 秒的快照不得用于派发。
 - 细则：`<repo>\SELECTION-RULES.md`（4.2 预约队列、4.3 抢断方案与单机覆盖、4.4 代际与 arch 参数）与技能 `ascend-npu-pool`。
 
 ## 二、远程操作一律在容器内，不污染宿主机

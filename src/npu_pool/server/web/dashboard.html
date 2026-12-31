@@ -47,10 +47,10 @@ tbody tr.pooled.selected td{background:#e4f0ea}
   <button type="button" id="idleSave">保存</button>
   <span>抢断容忍方案</span>
   <button type="button" data-preset="conservative" aria-pressed="false">保守</button>
-  <button type="button" data-preset="moderate" aria-pressed="true">一般</button>
+  <button type="button" data-preset="moderate" aria-pressed="true">中等</button>
   <button type="button" data-preset="aggressive" aria-pressed="false">激进</button>
   <button type="button" id="presetSave">应用</button>
-  <span id="presetHint" class="hint" role="status">当前：一般</span>
+  <span id="presetHint" class="hint" role="status">当前：中等</span>
   <span id="cfgMsg" class="hint" role="status"></span>
   <span class="hint">拉黑的主机不再被选中，观测照常。</span>
 </div>
@@ -380,8 +380,8 @@ function renderRows(){
             'num busyness'+(busyness===null?'':busyness<=0.25?' low':busyness<=0.5?' mid':' high'));
         if(busyness!==null){
             const d = row.busyness_detail || {};
-            busyCell.title = '忙碌度 '+busyness.toFixed(2)+' · 占用 '+(d.occ??'—')+' / 闯入 '+(d.arr??'—')+
-                '（λ='+(d.arrival_rate_per_h??'—')+' 次/小时） / 余热 '+(d.heat??'—')+
+            busyCell.title = '忙碌度 '+busyness.toFixed(2)+' · 近2h '+(d.r_2h??d.occ??'—')+' (60%) / 24h '+(d.r_day??'—')+' (15%) / 闯入 '+(d.arr??'—')+
+                '（λ='+(d.arrival_rate_per_h??'—')+' 次/小时，15%） / 余热 '+(d.heat??'—')+' (10%)'+
                 ' · 24h 外部闯入 '+(d.ext_transitions_24h??'—')+' 次';
         }
         tr.append(node('td',!live || rank<0?'—':String(rank+1).padStart(2,'0'),'rank'),
@@ -737,7 +737,7 @@ function syncControls(){
     if(Number.isFinite(seconds)) input.value=String(seconds);
 }
 let pendingPreset = null;
-const presetLabels = {conservative:'保守', moderate:'一般', aggressive:'激进'};
+const presetLabels = {conservative:'保守', moderate:'中等', aggressive:'激进'};
 function currentPreset(){ return report?.preset || 'moderate'; }
 function renderPreset(){
     const active = pendingPreset || currentPreset();

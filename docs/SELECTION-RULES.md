@@ -98,8 +98,9 @@
 `busyness ∈ [0, 1]`，在 `report()` 同一遍 24h 扫描里算完（不额外查库），只看**外部**活动（本机干净租约 `own` 的样本既不计分子也不计分母）：
 
 ```
-busyness = 0.45·B_occ + 0.35·B_arr + 0.20·B_heat
-B_occ  = 0.65·r_short + 0.35·r_day
+busyness = 0.60·r_2h + 0.15·r_day + 0.15·B_arr + 0.10·B_heat
+B_occ  = 0.80·r_2h + 0.20·r_day   (总权 0.75·B_occ + 0.15·B_arr + 0.10·B_heat)
+  r_2h    = (ext_2h + 30·0.35) / (valid_2h + 30)   # 最近 2h 外部占用率（总权重 60%）
   r_short = (Σ 2^(-age/2h)·ext + 30·0.35) / (Σ 2^(-age/2h) + 30)
   r_day   = (Σ 2^(-age/12h)·ext + 180·0.35) / (Σ 2^(-age/12h) + 180)
 B_arr  = 1 − exp(−0.5·λ̂)   λ̂ = (Σ_arrivals 2^(-age/6h) + 0.5·0.5) / (Σ_ext=0 2^(-age/6h)·h + 0.5)
@@ -108,17 +109,17 @@ B_heat = exp(−external_idle_s / 1800)
 
 - 闯入事件：上一有效样本距当前 ≤60s 且 `external_busy` 从 0 变 1，且两次计入至少间隔 60s（6 tick 去抖）。
 - `external_idle_s` 是**真实连续外部空闲秒数**（上限 24h），不再被门槛截断到 310s；短暂观测失败按 §3 规则容忍（≤300s 不打断并计入），不会每次 SSH 抖动都清零。
-- 快照 `rows[host]` 增加 `busyness`、`busyness_detail{occ,arr,heat,r_short,r_day,arrival_rate_per_h,ext_transitions_24h,ext_busy_rate_2h,ext_busy_rate_24h,ext_card_rate_2h}`；原 `usage/usage_2h` 保留不变（仍含本机样本，仅作历史参考）。
+- 快照 `rows[host]` 增加 `busyness`、`busyness_detail{occ,arr,heat,r_2h,r_short,r_day,arrival_rate_per_h,ext_transitions_24h,ext_busy_rate_2h,ext_busy_rate_24h,ext_card_rate_2h}`；原 `usage/usage_2h` 保留不变（仍含本机样本，仅作历史参考）。
 
 按预计机时 `D`（`-ExpectedMinutes`）准入，全部由服务判定：
 
 | D | 条件 |
 |---|---|
 | `D ≤ short_task_max_minutes`（默认 10） | 直接申请，不做低忙门控 |
-| `D > 10` | 同时满足：`external_idle_s > req_idle_s`、`busyness ≤ max_busyness(D)`、已知冲突概率 `≤ max_conflict_prob`（随当前方案，见 4.3；一般档 0.40；未知/样本不足不拦） |
+| `D > 10` | 同时满足：`external_idle_s > req_idle_s`、`busyness ≤ max_busyness(D)`、已知冲突概率 `≤ max_conflict_prob`（随当前方案，见 4.3；中等档 0.60；未知/样本不足不拦） |
 
 - `req_idle_s = min_external_idle_s`（页面「连续空闲门槛」；所有任务同一空闲门槛，不再随 D 或方案变化；默认 180 秒）
-- `max_busyness(D) = busyness_at_short − (busyness_at_short−busyness_at_long)·min(1, ln(D/10)/ln(6))`（一般档 15m→0.48，30m→0.37，≥60m→0.25）
+- `max_busyness(D) = busyness_at_short − (busyness_at_short−busyness_at_long)·min(1, ln(D/10)/ln(6))`（中等档 15m→0.64，30m→0.55，≥60m→0.45；激进档 15m→0.80，30m→0.73，≥60m→0.65）
 - `risk = beyond_observed_horizon`（7 天内没空过这么久）→ 拦下并给原因。
 - `"admission"` 块的 `short_task_max_minutes`（10）与 `long_task_ref_minutes`（60）仍取配置；`max_conflict_prob`、`busyness_at_short`、`busyness_at_long` 由当前 `preset` 覆盖（见 4.3）。`GET /api/admit?expected_minutes=D&only=&exclude=` 返回 `{tier,action,thresholds,admitted,deferred,preset}`。
 
@@ -143,19 +144,19 @@ B_heat = exp(−external_idle_s / 1800)
 - API：`POST /api/dispatch/prepare`、`POST/GET /api/runs`、`POST/GET /api/reservations`、`GET /api/reservations/<id>[/logs]`、`POST /api/reservations/<id>/cancel`。所有 POST 校验 127.*、Host 仅 `127.0.0.1:18868`/`localhost:18868`、Origin/Referer 同源、`Content-Type: application/json`；`/api/reservations*` 还需 `X-NPU-Pool-Token`（`.npu-pool/api.token`，CLI 自动读）。
 - argv 脱敏：敏感键值/URL 凭据替换为 `***`；`reservations.argv_json` 仅本机执行用，进入终态立即置 NULL。
 
-### 4.3 抢断容忍方案（保守 / 一般 / 激进）
+### 4.3 抢断容忍方案（保守 / 中等 / 激进）
 
 页面顶部可选择三档方案，落盘 `.npu-pool/config.json` 的 `"preset"`（`POST /api/preset`，仅 loopback+CSRF；非法值回落 `moderate`），对所有会话立即生效。**方案只控制忙碌度上限与可接受冲突概率；空闲门槛只由页面「连续空闲门槛」决定**（所有方案同一门槛，不重复、不受方案覆盖）。`short_task_max_minutes`(10)、`long_task_ref_minutes`(60) 仍取 admission；`effective/hard_cap/违规惩罚/队列` 逻辑不变。
 
 | 方案 | `max_conflict_prob` | `busyness_at_short → busyness_at_long` |
 |---|---:|---|
 | 保守 `conservative` | 0.20 | 0.40 → 0.12 |
-| 一般 `moderate`（默认） | 0.40 | 0.55 → 0.25 |
-| 激进 `aggressive` | 0.60 | 0.70 → 0.45 |
+| 中等 `moderate`（默认） | 0.60 | 0.70 → 0.45 |
+| 激进 `aggressive` | 0.85 | 0.85 → 0.65 |
 
-即：保守档要求更低忙碌度与更低可接受冲突概率；激进档更宽松。切换方案**立即作用于后续准入判断与正在排队中的预约**（调度按当前配置评估）；快照带 `preset` 与 `presets`（各档合并后的阈值），`/api/admit`、`/api/dispatch/prepare` 结果带 `preset`。**连续空闲门槛可在页面修改**（默认 180 秒，`/api/config`），是唯一空闲门槛；preset 不再包含 `max_req_idle_s`/`idle_scale_s_per_min`。
+即：保守档要求更低忙碌度与更低可接受冲突概率；中等档沿用原激进档门槛；激进档进一步放宽上限。切换方案**立即作用于后续准入判断与正在排队中的预约**（调度按当前配置评估）；快照带 `preset` 与 `presets`（各档合并后的阈值），`/api/admit`、`/api/dispatch/prepare` 结果带 `preset`。**连续空闲门槛可在页面修改**（默认 180 秒，`/api/config`），是唯一空闲门槛；preset 不再包含 `max_req_idle_s`/`idle_scale_s_per_min`。
 
-**单机覆盖（优先于全局）**：机器优先级表的「抢断方案」下拉框可对每台机器单独选择「跟随全局 / 保守 / 一般 / 激进」，落盘 `.npu-pool/config.json` 的 `"host_presets": {"<ip>": "<preset>"}`（仅保存覆盖项；`POST /api/host-preset` `{"host":"<ip>","preset":"conservative|moderate|aggressive|global"}`，`global`/`inherit` 清除该机覆盖；仅 loopback+CSRF；未知主机或非法值 400）。**生效优先级：单机覆盖 > 全局 `preset`**——`host_preset(policy, host) = host_presets.get(host) or policy["preset"]`；该机的 `busyness` 上限与可接受冲突概率按它自己的方案计算，空闲门槛仍是页面「连续空闲门槛」（所有方案相同）。只影响按预计机时的低忙准入，不改变第 4 节的候选排序。快照每行带 `preset_override`（`null` = 跟随全局）与 `preset_effective`（本机生效方案），顶层带 `host_presets`；`/api/admit`、`/api/dispatch/prepare` 额外返回 `preset_by_host` 与 `thresholds_by_host`（`thresholds` 仍为全局档阈值）。
+**单机覆盖（优先于全局）**：机器优先级表的「抢断方案」下拉框可对每台机器单独选择「跟随全局 / 保守 / 中等 / 激进」，落盘 `.npu-pool/config.json` 的 `"host_presets": {"<ip>": "<preset>"}`（仅保存覆盖项；`POST /api/host-preset` `{"host":"<ip>","preset":"conservative|moderate|aggressive|global"}`，`global`/`inherit` 清除该机覆盖；仅 loopback+CSRF；未知主机或非法值 400）。**生效优先级：单机覆盖 > 全局 `preset`**——`host_preset(policy, host) = host_presets.get(host) or policy["preset"]`；该机的 `busyness` 上限与可接受冲突概率按它自己的方案计算，空闲门槛仍是页面「连续空闲门槛」（所有方案相同）。只影响按预计机时的低忙准入，不改变第 4 节的候选排序。快照每行带 `preset_override`（`null` = 跟随全局）与 `preset_effective`（本机生效方案），顶层带 `host_presets`；`/api/admit`、`/api/dispatch/prepare` 额外返回 `preset_by_host` 与 `thresholds_by_host`（`thresholds` 仍为全局档阈值）。
 
 ### 4.4 NPU 代际（A5 / A3）与申请参数
 
@@ -213,7 +214,7 @@ B_heat = exp(−external_idle_s / 1800)
 | 机器拉黑 | `POST /api/blacklist` `{"host": "...", "blocked": true}` | 拉黑后不进候选，观测与看板照常显示「已拉黑」 |
 | 准入参数 | `.npu-pool/config.json` 的 `"admission"` 块（高级项，不在网页表单） | 仅 `short_task_max_minutes`(10)、`long_task_ref_minutes`(60) 仍取此块；`max_conflict_prob`/`busyness_at_*` 由 `preset` 覆盖（见 4.3） |
 
-在线看板 `http://127.0.0.1:18868/` 顶部有「连续空闲门槛」输入框与保存按钮、「保守/一般/激进」方案按钮与「应用」，每行主机名旁有「拉黑/解禁」按钮；
+在线看板 `http://127.0.0.1:18868/` 顶部有「连续空闲门槛」输入框与保存按钮、「保守/中等/激进」方案按钮与「应用」，每行主机名旁有「拉黑/解禁」按钮；
 主机表有「机器池」列与图例：同一 HCCL 连通池（`.npu-pool/clusters.json`，由 `-HcclProbe` 更新）的主机共享同一底色，便于按池选机。
 离线快照 `NPU机器池.html` 是静态文件，按钮置灰。改完配置对**所有会话**立即生效，不需要重启服务。
 

@@ -68,7 +68,7 @@ $pool = '<repo>\scripts\observe_ascend_pool.ps1'
 & $pool -Queue                          # 查看预约队列（状态/等待原因）
 ```
 
-看板：<http://127.0.0.1:18868/>，`/api/latest` 是同一份 JSON，`/health` 返回服务身份与 workspace。页面顶部可改「连续空闲门槛」（默认 180 秒，`POST /api/config`）并可选「保守/一般/激进」抢断容忍方案（`POST /api/preset`，默认 moderate；三档只控制冲突概率与忙碌度阈值，空闲门槛只看上方配置，见 SELECTION-RULES 4.3），每行主机名旁有「拉黑/解禁」（`POST /api/blacklist`）。**主机表每行有「抢断方案」下拉框**：可单独选择「跟随全局 / 保守 / 一般 / 激进」，单机覆盖优先于全局（`POST /api/host-preset`，`{"host":"<ip>","preset":"..."|"global"}`；快照行带 `preset_override`/`preset_effective`，`/api/admit` 带 `preset_by_host`/`thresholds_by_host`）。改动落盘 `.npu-pool/config.json`、下一轮采样生效、对所有会话有效。主机表有「机器池」列与图例：同一 HCCL 连通池（`.npu-pool/clusters.json`）的主机共享同一底色。
+看板：<http://127.0.0.1:18868/>，`/api/latest` 是同一份 JSON，`/health` 返回服务身份与 workspace。页面顶部可改「连续空闲门槛」（默认 180 秒，`POST /api/config`）并可选「保守/中等/激进」抢断容忍方案（`POST /api/preset`，默认 moderate；三档只控制冲突概率与忙碌度阈值，空闲门槛只看上方配置，见 SELECTION-RULES 4.3），每行主机名旁有「拉黑/解禁」（`POST /api/blacklist`）。**主机表每行有「抢断方案」下拉框**：可单独选择「跟随全局 / 保守 / 中等 / 激进」，单机覆盖优先于全局（`POST /api/host-preset`，`{"host":"<ip>","preset":"..."|"global"}`；快照行带 `preset_override`/`preset_effective`，`/api/admit` 带 `preset_by_host`/`thresholds_by_host`）。改动落盘 `.npu-pool/config.json`、下一轮采样生效、对所有会话有效。主机表有「机器池」列与图例：同一 HCCL 连通池（`.npu-pool/clusters.json`）的主机共享同一底色。
 快照新鲜度上限 30 秒：更旧的快照不得用于派发。
 
 ## 可以派发的门槛
